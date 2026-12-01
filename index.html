@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Podchody GPS – Gra Terenowa</title>
+
+  <!-- Leaflet CSS (Mapa) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    body, html { height: 100%; width: 100%; overflow: hidden; background: #111827; color: #f9fafb; }
+
+    /* EKRAN STARTOWY */
+    #start-screen {
+      position: fixed; inset: 0; z-index: 2000;
+      background: radial-gradient(circle at center, #1f2937 0%, #0b0f19 100%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 24px; text-align: center;
+    }
+    #start-screen h1 { font-size: 2.2rem; margin-bottom: 10px; letter-spacing: 1px; color: #10b981; }
+    #start-screen p { color: #9ca3af; max-width: 400px; margin-bottom: 30px; line-height: 1.5; }
+    
+    .input-group { width: 100%; max-width: 320px; margin-bottom: 16px; }
+    input[type="text"], input[type="password"], input[type="number"], textarea {
+      width: 100%; padding: 14px; border-radius: 10px; border: 1px solid #374151;
+      background: #1f2937; color: #fff; font-size: 1rem; outline: none;
+    }
+    input:focus, textarea:focus { border-color: #10b981; }
+
+    .btn-primary {
+      width: 100%; max-width: 320px; padding: 16px; border: none; border-radius: 12px;
+      background: #10b981; color: #064e3b; font-size: 1.15rem; font-weight: 800;
+      cursor: pointer; transition: transform 0.15s, background 0.15s;
+      box-shadow: 0 10px 25px rgba(16, 185, 129, 0.35);
+    }
+    .btn-primary:active { transform: scale(0.97); }
+
+    /* Ukryty przycisk admina w rogu */
+    #secret-admin-btn {
+      position: fixed; bottom: 14px; right: 14px; z-index: 2100;
+      background: transparent; border: none; color: rgba(255,255,255,0.2);
+      font-size: 1.3rem; cursor: pointer; padding: 8px;
+    }
+    #secret-admin-btn:hover { color: rgba(255,255,255,0.7); }
+
+    /* MAPA */
+    #map { height: 100%; width: 100%; z-index: 1; }
+
+    /* PANEL GRACZA (NA MAPIE) */
+    #player-hud {
+      display: none; position: fixed; bottom: 0; left: 0; right: 0; z-index: 1000;
+      background: rgba(17, 24, 39, 0.94); backdrop-filter: blur(8px);
+      border-top: 2px solid #10b981; padding: 16px; border-radius: 18px 18px 0 0;
+      box-shadow: 0 -8px 30px rgba(0,0,0,0.6);
+    }
+    .hud-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .badge { background: #065f46; color: #6ee7b7; padding: 4px 10px; border-radius: 20px; font-size: 0.85rem; font-weight: bold; }
+    .distance-box { font-size: 1.1rem; font-weight: 700; color: #fbbf24; }
+    .clue-box { background: #1f2937; padding: 12px; border-radius: 10px; margin: 10px 0; font-size: 0.95rem; line-height: 1.4; border-left: 4px solid #10b981; }
+    .hud-actions { display: flex; gap: 8px; }
+    .btn-small {
+      flex: 1; padding: 10px; border-radius: 8px; border: 1px solid #374151;
+      background: #374151; color: #fff; font-weight: 600; cursor: pointer; font-size: 0.9rem;
+    }
+
+    /* PANEL ADMINA (NA MAPIE) */
+    #admin-hud {
+      display: none; position: fixed; top: 12px; left: 12px; right: 12px; z-index: 1000;
+      background: rgba(17, 24, 39, 0.95); border: 1px solid #ef4444;
+      padding: 12px 16px; border-radius: 14px; box-shadow: 0 8px 25px rgba(0,0,0,0.6);
+    }
+    .admin-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .admin-title { color: #f87171; font-weight: 800; font-size: 1rem; }
+    .admin-stats { font-size: 0.85rem; color: #d1d5db; margin-bottom: 8px; }
+    .admin-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+    .btn-danger { background: #991b1b; color: #fecaca; border: none; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; font-weight: 600; }
+    .btn-secondary { background: #374151; color: #fff; border: none; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; }
+
+    /* MODALE (OKNA DIALOGOWE) */
+    .modal-overlay {
+      display: none; position: fixed; inset: 0; z-index: 3000;
+      background: rgba(0,0,0,0.8); align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal-card {
+      background: #1f2937; border: 1px solid #374151; border-radius: 16px;
+      padding: 20px; width: 100%; max-width: 400px;
+    }
+    .modal-card h3 { margin-bottom: 12px; color: #10b981; }
+    .modal-card label { display: block; font-size: 0.85rem; color: #9ca3af; margin: 10px 0 4px; }
+    .modal-footer { display: flex; gap: 10px; margin-top: 16px; }
+  </style>
+</head>
+<body>
+
+  <!-- 1. EKRAN POWITALNY -->
+  <div id="start-screen">
+    <h1>🧭 PODCHODY GPS</h1>
+    <p>Wpisz nazwę swojego patrolu lub pseudonim, włącz lokalizację i wyrusz w teren.</p>
+    <div class="input-group">
+      <input type="text" id="player-name-input" placeholder="Np. Patrol Orły / Janek" maxlength="25" />
+    </div>
+    <button class="btn-primary" onclick="enterGame()">WEJDŹ DO GRY</button>
+  </div>
+
+  <!-- UKRYTY PRZYCISK DO LOGOWANIA ADMINA -->
+  <button id="secret-admin-btn" title="Panel organizatora" onclick="openAdminLogin()">🔒</button>
+
+  <!-- 2. MAPA SATELITARNA -->
+  <div id="map"></div>
+
+  <!-- 3. INTERFEJS GRACZA -->
+  <div id="player-hud">
+    <div class="hud-header">
+      <span class="badge" id="hud-stage">Punkt 1 / ?</span>
+      <span class="distance-box" id="hud-distance">Szukam GPS...</span>
+    </div>
+    <div class="clue-box" id="hud-clue">Oczekiwanie na pobranie trasy gry...</div>
+    <div class="hud-actions">
+      <button class="btn-small" onclick="centerOnMe()">📍 Moja pozycja</button>
+      <button class="btn-small" onclick="openCodeModal()">🔑 Wpisz kod awaryjny</button>
+    </div>
+  </div>
+
+  <!-- 4. INTERFEJS ADMINA -->
+  <div id="admin-hud">
+    <div class="admin-top">
+      <span class="admin-title">🛡️ PANEL ORGANIZATORA (ADMIN)</span>
+      <button class="btn-secondary" onclick="location.reload()">Wyloguj</button>
+    </div>
+    <div class="admin-stats" id="admin-stats">
+      Kliknij dowolne miejsce na mapie satelitarnej, aby dodać nowy hotspot.
+    </div>
+    <div class="admin-btns">
+      <button class="btn-secondary" onclick="toggleHotspotList()">📋 Lista punktów (<span id="hs-count">0</span>)</button>
+      <button class="btn-danger" onclick="clearPlayers()">🧹 Wyczyść graczy</button>
+    </div>
+  </div>
+
+  <!-- MODAL: LOGOWANIE ADMINA -->
+  <div class="modal-overlay" id="admin-login-modal">
+    <div class="modal-card">
+      <h3>Logowanie Administratora</h3>
+      <label>Hasło organizatora:</label>
+      <input type="password" id="admin-pass-input" placeholder="Wpisz hasło..." />
+      <div class="modal-footer">
+        <button class="btn-small" onclick="closeModal('admin-login-modal')">Anuluj</button>
+        <button class="btn-primary" style="padding:10px;" onclick="verifyAdmin()">Zaloguj</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: DODAWANIE HOTSPOTU (ADMIN) -->
+  <div class="modal-overlay" id="add-hotspot-modal">
+    <div class="modal-card">
+      <h3>Nowy Hotspot (Punkt trasy)</h3>
+      <p id="new-hs-coords" style="font-size:0.8rem; color:#9ca3af;"></p>
+      
+      <label>Numer punktu (kolejność: 1, 2, 3...):</label>
+      <input type="number" id="hs-order" min="1" value="1" />
+
+      <label>Promień zaliczenia (w metrach):</label>
+      <input type="number" id="hs-radius" min="5" max="500" value="25" />
+
+      <label>Wskazówka / Zagadka prowadząca DO TEGO punktu:</label>
+      <textarea id="hs-hint" rows="2" placeholder="Np. Udaj się pod stary dąb przy rzece..."></textarea>
+
+      <label>Instrukcja wyświetlana PO DOTARCIU na miejsce:</label>
+      <textarea id="hs-reward" rows="2" placeholder="Np. Brawo! Znalazłeś punkt. Kolejny cel jest na północ..."></textarea>
+
+      <label>Kod awaryjny (gdy GPS nie łapie w lesie):</label>
+      <input type="text" id="hs-code" placeholder="Np. DAB2026" />
+
+      <div class="modal-footer">
+        <button class="btn-small" onclick="closeModal('add-hotspot-modal')">Anuluj</button>
+        <button class="btn-primary" style="padding:10px;" onclick="saveHotspot()">Zapisz punkt</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ODBLOKOWANIE HOTSPOTU (DLA GRACZA) -->
+  <div class="modal-overlay" id="unlock-modal">
+    <div class="modal-card">
+      <h3 id="unlock-title">🎉 Dotarłeś do celu!</h3>
+      <p id="unlock-message" style="line-height:1.5; margin: 12px 0; color:#f3f4f6;"></p>
+      <button class="btn-primary" onclick="closeModal('unlock-modal')">Kontynuuj grę</button>
+    </div>
+  </div>
+
+  <!-- MODAL: KOD AWARYJNY (DLA GRACZA) -->
+  <div class="modal-overlay" id="code-modal">
+    <div class="modal-card">
+      <h3>Kod awaryjny</h3>
+      <p style="font-size:0.85rem; color:#9ca3af;">Jeśli GPS ma problem z zasięgiem, wpisz hasło znalezione na miejscu:</p>
+      <input type="text" id="manual-code-input" placeholder="Wpisz kod..." style="margin-top:10px; text-transform:uppercase;" />
+      <div class="modal-footer">
+        <button class="btn-small" onclick="closeModal('code-modal')">Anuluj</button>
+        <button class="btn-primary" style="padding:10px;" onclick="checkManualCode()">Zatwierdź</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: LISTA PUNKTÓW (ADMIN) -->
+  <div class="modal-overlay" id="list-modal">
+    <div class="modal-card" style="max-height:80vh; overflow-y:auto;">
+      <h3>Zarządzanie hotspotami</h3>
+      <div id="hotspots-list-container" style="margin: 12px 0;"></div>
+      <button class="btn-small" style="width:100%;" onclick="closeModal('list-modal')">Zamknij</button>
+    </div>
+  </div>
+
+  <!-- SKRYPTY: Leaflet + Firebase -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getDatabase, ref, set, push, onValue, remove, update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    // =========================================================================
+    // 1. KONFIGURACJA FIREBASE (WKLEJ SWOJE DANE Z CONSOLE.FIREBASE.GOOGLE.COM)
+    // =========================================================================
+    const firebaseConfig = {
+      apiKey: "TWOJ_API_KEY",
+      authDomain: "TWOJ_PROJEKT.firebaseapp.com",
+      databaseURL: "https://TWOJ_PROJEKT-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "TWOJ_PROJEKT",
+      storageBucket: "TWOJ_PROJEKT.appspot.com",
+      messagingSenderId: "000000000000",
+      appId: "1:000000000000:web:000000000000"
+    };
+
+    // Hasło do panelu organizatora (zmień na własne!)
+    const ADMIN_PASSWORD = "admin123";
+
+    // Inicjalizacja Firebase
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    // =========================================================================
+    // 2. ZMIENNE GLOBALNE I INICJALIZACJA MAPY SATELITARNEJ
+    // =========================================================================
+    let map, userMarker, targetCircle;
+    let isAdmin = false;
+    let playerId = localStorage.getItem('podchody_player_id') || 'gracz_' + Math.random().toString(36).substr(2, 9);
+    localStorage.setItem('podchody_player_id', playerId);
+
+    let playerName = '';
+    let currentStep = parseInt(localStorage.getItem('podchody_step') || '0', 10);
+    let hotspots = [];
+    let currentLat = null, currentLng = null;
+    let clickedCoords = null;
+
+    // Warstwy dla Admina
+    let adminHotspotLayers = [];
+    let adminPlayerMarkers = {};
+
+    function initMap() {
+      // Domyślny środek mapy (np. okolice Krakowa/Trzebini) przed złapaniem GPS
+      map = L.map('map', { zoomControl: false }).setView([50.159, 19.471], 14);
+
+      // Darmowa mapa satelitarna Esri World Imagery + etykiety dróg
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri',
+        maxZoom: 19
+      }).addTo(map);
+
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19
+      }).addTo(map);
+
+      // Obsługa kliknięcia w mapę (tylko dla Admina)
+      map.on('click', (e) => {
+        if (!isAdmin) return;
+        clickedCoords = e.latlng;
+        document.getElementById('new-hs-coords').innerText = `Współrzędne: ${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`;
+        document.getElementById('hs-order').value = hotspots.length + 1;
+        document.getElementById('add-hotspot-modal').style.display = 'flex';
+      });
+    }
+
+    // =========================================================================
+    // 3. POBIERANIE HOTSPOTÓW Z BAZY NA ŻYWO
+    // =========================================================================
+    onValue(ref(db, 'hotspots'), (snapshot) => {
+      const data = snapshot.val();
+      hotspots = [];
+      if (data) {
+        Object.keys(data).forEach(key => {
+          hotspots.push({ id: key, ...data[key] });
+        });
+        hotspots.sort((a, b) => a.order - b.order);
+      }
+
+      document.getElementById('hs-count').innerText = hotspots.length;
+
+      if (isAdmin) {
+        renderAdminHotspots();
+      } else if (playerName) {
+        updatePlayerHUD();
+      }
+    });
+
+    // =========================================================================
+    // 4. LOGIKA UCZESTNIKA (GRACZA)
+    // =========================================================================
+    window.enterGame = function() {
+      const inputName = document.getElementById('player-name-input').value.trim();
+      if (!inputName) {
+        alert("Wpisz nazwę patrolu lub swoje imię!");
+        return;
+      }
+      playerName = inputName;
+      document.getElementById('start-screen').style.display = 'none';
+      document.getElementById('secret-admin-btn').style.display = 'none';
+      document.getElementById('player-hud').style.display = 'block';
+
+      initMap();
+      startTrackingGPS();
+      updatePlayerHUD();
+    };
+
+    function startTrackingGPS() {
+      if (!navigator.geolocation) {
+        alert("Twoja przeglądarka nie obsługuje GPS.");
+        return;
+      }
+
+      navigator.geolocation.watchPosition(
+        (pos) => {
+          currentLat = pos.coords.latitude;
+          currentLng = pos.coords.longitude;
+
+          // Aktualizacja markera gracza na jego mapie
+          if (!userMarker) {
+            userMarker = L.circleMarker([currentLat, currentLng], {
+              radius: 9, fillColor: '#3b82f6', color: '#ffffff', weight: 3, fillOpacity: 1
+            }).addTo(map).bindPopup("To Ty (" + playerName + ")");
+            map.setView([currentLat, currentLng], 17);
+          } else {
+            userMarker.setLatLng([currentLat, currentLng]);
+          }
+
+          // Wysyłanie pozycji na żywo do Admina
+          set(ref(db, 'players/' + playerId), {
+            name: playerName,
+            lat: currentLat,
+            lng: currentLng,
+            stage: currentStep + 1,
+            lastSeen: Date.now()
+          });
+
+          // Sprawdzenie odległości do aktualnego hotspotu
+          checkHotspotProximity();
+        },
+        (err) => {
+          document.getElementById('hud-distance').innerText = "Brak sygnału GPS!";
+        },
+        { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+      );
+    }
+
+    function checkHotspotProximity() {
+      if (hotspots.length === 0 || currentStep >= hotspots.length) return;
+      if (currentLat === null || currentLng === null) return;
+
+      const target = hotspots[currentStep];
+      const dist = getDistanceMeters(currentLat, currentLng, target.lat, target.lng);
+      document.getElementById('hud-distance').innerText = `Cel: ${Math.round(dist)} m`;
+
+      // Czy gracz wszedł w promień hotspotu?
+      if (dist <= target.radius) {
+        completeCurrentHotspot(target);
+      }
+    }
+
+    function completeCurrentHotspot(target) {
+      currentStep++;
+      localStorage.setItem('podchody_step', currentStep);
+
+      document.getElementById('unlock-title').innerText = `🎉 Punkt #${target.order} zaliczony!`;
+      document.getElementById('unlock-message').innerText = target.reward || "Brawo! Szukaj kolejnego punktu.";
+      document.getElementById('unlock-modal').style.display = 'flex';
+
+      // Aktualizacja etapu u Admina
+      update(ref(db, 'players/' + playerId), { stage: currentStep + 1 });
+      updatePlayerHUD();
+    }
+
+    function updatePlayerHUD() {
+      const stageBadge = document.getElementById('hud-stage');
+      const clueBox = document.getElementById('hud-clue');
+      const distBox = document.getElementById('hud-distance');
+
+      if (hotspots.length === 0) {
+        stageBadge.innerText = "Oczekiwanie";
+        clueBox.innerText = "Organizator nie dodał jeszcze punktów trasy.";
+        return;
+      }
+
+      if (currentStep >= hotspots.length) {
+        stageBadge.innerText = "META! 🏆";
+        distBox.innerText = "Ukończono!";
+        clueBox.innerHTML = "<strong>Gratulacje!</strong> Odkryłeś wszystkie punkty w tej grze terenowej.";
+        if (targetCircle) map.removeLayer(targetCircle);
+        return;
+      }
+
+      const target = hotspots[currentStep];
+      stageBadge.innerText = `Punkt ${currentStep + 1} / ${hotspots.length}`;
+      clueBox.innerHTML = `<strong>Wskazówka:</strong> ${target.hint}`;
+
+      if (currentLat !== null) {
+        const dist = getDistanceMeters(currentLat, currentLng, target.lat, target.lng);
+        distBox.innerText = `Cel: ${Math.round(dist)} m`;
+      }
+    }
+
+    window.centerOnMe = function() {
+      if (currentLat && currentLng) {
+        map.setView([currentLat, currentLng], 18);
+      }
+    };
+
+    window.openCodeModal = function() {
+      document.getElementById('manual-code-input').value = '';
+      document.getElementById('code-modal').style.display = 'flex';
+    };
+
+    window.checkManualCode = function() {
+      if (currentStep >= hotspots.length) return;
+      const entered = document.getElementById('manual-code-input').value.trim().toUpperCase();
+      const target = hotspots[currentStep];
+
+      if (target.code && entered === target.code.toUpperCase()) {
+        closeModal('code-modal');
+        completeCurrentHotspot(target);
+      } else {
+        alert("Nieprawidłowy kod dla tego punktu!");
+      }
+    };
+
+    // =========================================================================
+    // 5. LOGIKA ADMINISTRATORA (ŚLEDZENIE + HOTSPOTY)
+    // =========================================================================
+    window.openAdminLogin = function() {
+      document.getElementById('admin-login-modal').style.display = 'flex';
+    };
+
+    window.verifyAdmin = function() {
+      const pass = document.getElementById('admin-pass-input').value;
+      if (pass === ADMIN_PASSWORD) {
+        isAdmin = true;
+        closeModal('admin-login-modal');
+        document.getElementById('start-screen').style.display = 'none';
+        document.getElementById('secret-admin-btn').style.display = 'none';
+        document.getElementById('admin-hud').style.display = 'block';
+
+        initMap();
+        renderAdminHotspots();
+        listenToAllPlayers();
+      } else {
+        alert("Błędne hasło administratora!");
+      }
+    };
+
+    window.saveHotspot = function() {
+      if (!clickedCoords) return;
+      const order = parseInt(document.getElementById('hs-order').value, 10) || 1;
+      const radius = parseInt(document.getElementById('hs-radius').value, 10) || 25;
+      const hint = document.getElementById('hs-hint').value.trim();
+      const reward = document.getElementById('hs-reward').value.trim();
+      const code = document.getElementById('hs-code').value.trim().toUpperCase();
+
+      if (!hint || !reward) {
+        alert("Uzupełnij wskazówkę oraz wiadomość po dotarciu!");
+        return;
+      }
+
+      push(ref(db, 'hotspots'), {
+        order, radius, hint, reward, code,
+        lat: clickedCoords.lat,
+        lng: clickedCoords.lng
+      });
+
+      // Wyczyść formularz
+      document.getElementById('hs-hint').value = '';
+      document.getElementById('hs-reward').value = '';
+      document.getElementById('hs-code').value = '';
+      closeModal('add-hotspot-modal');
+    };
+
+    function renderAdminHotspots() {
+      adminHotspotLayers.forEach(layer => map.removeLayer(layer));
+      adminHotspotLayers = [];
+
+      hotspots.forEach(hs => {
+        const circle = L.circle([hs.lat, hs.lng], {
+          radius: hs.radius, color: '#10b981', fillColor: '#10b981', fillOpacity: 0.25
+        }).addTo(map);
+
+        const marker = L.marker([hs.lat, hs.lng]).addTo(map)
+          .bindPopup(`<b>Punkt #${hs.order}</b> (promień ${hs.radius}m)<br><i>Wskazówka:</i> ${hs.hint}<br><i>Kod:</i> ${hs.code || 'brak'}`);
+
+        adminHotspotLayers.push(circle, marker);
+      });
+    }
+
+    function listenToAllPlayers() {
+      onValue(ref(db, 'players'), (snapshot) => {
+        const players = snapshot.val() || {};
+        const activeIds = Object.keys(players);
+
+        // Usuń markery graczy, którzy zostali wyczyszczeni
+        Object.keys(adminPlayerMarkers).forEach(id => {
+          if (!activeIds.includes(id)) {
+            map.removeLayer(adminPlayerMarkers[id]);
+            delete adminPlayerMarkers[id];
+          }
+        });
+
+        activeIds.forEach(id => {
+          const p = players[id];
+          const secondsAgo = Math.round((Date.now() - p.lastSeen) / 1000);
+          const popupHtml = `<b>🏃 ${p.name}</b><br>Etap: Punkt ${p.stage}<br>Aktywność: ${secondsAgo}s temu`;
+
+          if (adminPlayerMarkers[id]) {
+            adminPlayerMarkers[id].setLatLng([p.lat, p.lng]).setPopupContent(popupHtml);
+          } else {
+            adminPlayerMarkers[id] = L.circleMarker([p.lat, p.lng], {
+              radius: 10, fillColor: '#ef4444', color: '#ffffff', weight: 2, fillOpacity: 0.9
+            }).addTo(map).bindPopup(popupHtml);
+          }
+        });
+
+        document.getElementById('admin-stats').innerText =
+          `Podłączone urządzenia: ${activeIds.length} | Kliknij mapę, aby dodać punkt.`;
+      });
+    }
+
+    window.toggleHotspotList = function() {
+      const container = document.getElementById('hotspots-list-container');
+      container.innerHTML = '';
+
+      if (hotspots.length === 0) {
+        container.innerHTML = '<p style="color:#9ca3af;">Brak utworzonych hotspotów.</p>';
+      } else {
+        hotspots.forEach(hs => {
+          const div = document.createElement('div');
+          div.style = 'background:#111827; padding:10px; border-radius:8px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center;';
+          div.innerHTML = `
+            <div>
+              <strong style="color:#10b981;">#${hs.order}</strong> (${hs.radius}m) – ${hs.hint.substring(0, 35)}...
+            </div>
+            <button class="btn-danger" onclick="deleteHotspot('${hs.id}')">Usuń</button>
+          `;
+          container.appendChild(div);
+        });
+      }
+      document.getElementById('list-modal').style.display = 'flex';
+    };
+
+    window.deleteHotspot = function(id) {
+      remove(ref(db, 'hotspots/' + id));
+      closeModal('list-modal');
+    };
+
+    window.clearPlayers = function() {
+      if (confirm("Czy na pewno usunąć wszystkich aktywnych graczy z mapy?")) {
+        remove(ref(db, 'players'));
+      }
+    };
+
+    // =========================================================================
+    // 6. FUNKCJE POMOCNICZE (WZÓR HAVERSINE'A + MODALE)
+    // =========================================================================
+    function getDistanceMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371e3; // promień Ziemi w metrach
+      const φ1 = lat1 * Math.PI / 180;
+      const φ2 = lat2 * Math.PI / 180;
+      const Δφ = (lat2 - lat1) * Math.PI / 180;
+      const Δλ = (lon2 - lon1) * Math.PI / 180;
+
+      const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
+                Math.cos(φ1) * Math.cos(φ2) *
+                Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return R * c;
+    }
+
+    window.closeModal = function(id) {
+      document.getElementById(id).style.display = 'none';
+    };
+  </script>
+</body>
+</html>
