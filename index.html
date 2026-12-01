@@ -21,17 +21,21 @@
     }
     #start-screen h1 { font-size: 2.2rem; margin-bottom: 10px; letter-spacing: 1px; color: #10b981; }
     #start-screen p { color: #9ca3af; max-width: 400px; margin-bottom: 30px; line-height: 1.5; }
-    
+
     .input-group { width: 100%; max-width: 320px; margin-bottom: 16px; }
     input[type="text"], input[type="password"], input[type="number"], textarea {
-      width: 100%; padding: 14px; border-radius: 10px; border: 1px solid #374151;
-      background: #1f2937; color: #fff; font-size: 1rem; outline: none;
+      width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid #374151;
+      background: #111827; color: #fff; font-size: 0.98rem; outline: none;
     }
     input:focus, textarea:focus { border-color: #10b981; }
 
+    input[type="range"] {
+      width: 100%; accent-color: #10b981; cursor: pointer; margin: 6px 0;
+    }
+
     .btn-primary {
-      width: 100%; max-width: 320px; padding: 16px; border: none; border-radius: 12px;
-      background: #10b981; color: #064e3b; font-size: 1.15rem; font-weight: 800;
+      width: 100%; max-width: 320px; padding: 15px; border: none; border-radius: 12px;
+      background: #10b981; color: #064e3b; font-size: 1.1rem; font-weight: 800;
       cursor: pointer; transition: transform 0.15s, background 0.15s;
       box-shadow: 0 10px 25px rgba(16, 185, 129, 0.35);
     }
@@ -71,25 +75,29 @@
       background: rgba(17, 24, 39, 0.95); border: 1px solid #ef4444;
       padding: 12px 16px; border-radius: 14px; box-shadow: 0 8px 25px rgba(0,0,0,0.6);
     }
-    .admin-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .admin-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
     .admin-title { color: #f87171; font-weight: 800; font-size: 1rem; }
-    .admin-stats { font-size: 0.85rem; color: #d1d5db; margin-bottom: 8px; }
+    .admin-stats { font-size: 0.85rem; color: #d1d5db; margin-bottom: 10px; line-height: 1.4; }
     .admin-btns { display: flex; gap: 8px; flex-wrap: wrap; }
     .btn-danger { background: #991b1b; color: #fecaca; border: none; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; font-weight: 600; }
-    .btn-secondary { background: #374151; color: #fff; border: none; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; }
+    .btn-secondary { background: #374151; color: #fff; border: none; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; font-weight: 600; }
+    .btn-gen { background: #2563eb; color: #fff; border: none; padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; font-weight: 700; white-space: nowrap; }
 
     /* MODALE (OKNA DIALOGOWE) */
     .modal-overlay {
       display: none; position: fixed; inset: 0; z-index: 3000;
-      background: rgba(0,0,0,0.8); align-items: center; justify-content: center; padding: 20px;
+      background: rgba(0,0,0,0.8); align-items: center; justify-content: center; padding: 16px;
     }
     .modal-card {
       background: #1f2937; border: 1px solid #374151; border-radius: 16px;
-      padding: 20px; width: 100%; max-width: 400px;
+      padding: 20px; width: 100%; max-width: 420px; max-height: 90vh; overflow-y: auto;
     }
-    .modal-card h3 { margin-bottom: 12px; color: #10b981; }
-    .modal-card label { display: block; font-size: 0.85rem; color: #9ca3af; margin: 10px 0 4px; }
+    .modal-card h3 { margin-bottom: 8px; color: #10b981; }
+    .modal-card label { display: block; font-size: 0.85rem; color: #d1d5db; margin: 10px 0 4px; }
     .modal-footer { display: flex; gap: 10px; margin-top: 16px; }
+    .code-row { display: flex; gap: 8px; align-items: center; }
+    .range-header { display: flex; justify-content: space-between; align-items: center; }
+    .range-value { font-weight: 800; color: #34d399; font-size: 0.95rem; }
   </style>
 </head>
 <body>
@@ -130,7 +138,7 @@
       <button class="btn-secondary" onclick="location.reload()">Wyloguj</button>
     </div>
     <div class="admin-stats" id="admin-stats">
-      Kliknij dowolne miejsce na mapie satelitarnej, aby dodać nowy hotspot.
+      Prawy klik na mapę = nowa pinezka • Przeciągnij myszką = przesuń • Kliknij pinezkę = edytuj koło, treść i hasło.
     </div>
     <div class="admin-btns">
       <button class="btn-secondary" onclick="toggleHotspotList()">📋 Lista punktów (<span id="hs-count">0</span>)</button>
@@ -151,30 +159,36 @@
     </div>
   </div>
 
-  <!-- MODAL: DODAWANIE HOTSPOTU (ADMIN) -->
-  <div class="modal-overlay" id="add-hotspot-modal">
+  <!-- MODAL: EDYCJA HOTSPOTU PO KLIKNIĘCIU W PINEZKĘ (ADMIN) -->
+  <div class="modal-overlay" id="edit-hotspot-modal">
     <div class="modal-card">
-      <h3>Nowy Hotspot (Punkt trasy)</h3>
-      <p id="new-hs-coords" style="font-size:0.8rem; color:#9ca3af;"></p>
-      
+      <h3 id="edit-hs-title">Edycja Hotspotu</h3>
+      <p id="edit-hs-coords" style="font-size:0.8rem; color:#9ca3af;"></p>
+
       <label>Numer punktu (kolejność: 1, 2, 3...):</label>
       <input type="number" id="hs-order" min="1" value="1" />
 
-      <label>Promień zaliczenia (w metrach):</label>
-      <input type="number" id="hs-radius" min="5" max="500" value="25" />
+      <div class="range-header">
+        <label style="margin:0;">Wielkość koła hotspotu:</label>
+        <span class="range-value" id="hs-radius-label">25 m</span>
+      </div>
+      <input type="range" id="hs-radius" min="10" max="200" step="5" value="25" oninput="previewRadiusChange()" />
 
-      <label>Wskazówka / Zagadka prowadząca DO TEGO punktu:</label>
-      <textarea id="hs-hint" rows="2" placeholder="Np. Udaj się pod stary dąb przy rzece..."></textarea>
+      <label>Wskazówka / Zagadka prowadząca do tego punktu:</label>
+      <textarea id="hs-hint" rows="2" placeholder="Np. Idź w stronę starej wieży ciśnień..."></textarea>
 
-      <label>Instrukcja wyświetlana PO DOTARCIU na miejsce:</label>
-      <textarea id="hs-reward" rows="2" placeholder="Np. Brawo! Znalazłeś punkt. Kolejny cel jest na północ..."></textarea>
+      <label>Treść wyświetlana po wejściu w hotspot:</label>
+      <textarea id="hs-reward" rows="3" placeholder="Np. Punkt zaliczony! Kolejna wskazówka: znajdź ławkę przy ścieżce..."></textarea>
 
-      <label>Kod awaryjny (gdy GPS nie łapie w lesie):</label>
-      <input type="text" id="hs-code" placeholder="Np. DAB2026" />
+      <label>Hasło / kod awaryjny (gdy GPS nie zaliczy wejścia):</label>
+      <div class="code-row">
+        <input type="text" id="hs-code" placeholder="Np. X7K9M2" style="text-transform:uppercase;" />
+        <button type="button" class="btn-gen" onclick="generatePasswordForHotspot()">🎲 Generuj hasło</button>
+      </div>
 
       <div class="modal-footer">
-        <button class="btn-small" onclick="closeModal('add-hotspot-modal')">Anuluj</button>
-        <button class="btn-primary" style="padding:10px;" onclick="saveHotspot()">Zapisz punkt</button>
+        <button class="btn-small" onclick="closeModal('edit-hotspot-modal')">Zamknij</button>
+        <button class="btn-primary" style="padding:10px;" onclick="saveEditedHotspot()">Zapisz hotspot</button>
       </div>
     </div>
   </div>
@@ -191,8 +205,8 @@
   <!-- MODAL: KOD AWARYJNY (DLA GRACZA) -->
   <div class="modal-overlay" id="code-modal">
     <div class="modal-card">
-      <h3>Kod awaryjny</h3>
-      <p style="font-size:0.85rem; color:#9ca3af;">Jeśli GPS ma problem z zasięgiem, wpisz hasło znalezione na miejscu:</p>
+      <h3>Hasło / Kod awaryjny</h3>
+      <p style="font-size:0.85rem; color:#9ca3af;">Jeśli GPS nie zaliczył wejścia do hotspotu, wpisz kod otrzymany od organizatora:</p>
       <input type="text" id="manual-code-input" placeholder="Wpisz kod..." style="margin-top:10px; text-transform:uppercase;" />
       <div class="modal-footer">
         <button class="btn-small" onclick="closeModal('code-modal')">Anuluj</button>
@@ -203,7 +217,7 @@
 
   <!-- MODAL: LISTA PUNKTÓW (ADMIN) -->
   <div class="modal-overlay" id="list-modal">
-    <div class="modal-card" style="max-height:80vh; overflow-y:auto;">
+    <div class="modal-card">
       <h3>Zarządzanie hotspotami</h3>
       <div id="hotspots-list-container" style="margin: 12px 0;"></div>
       <button class="btn-small" style="width:100%;" onclick="closeModal('list-modal')">Zamknij</button>
@@ -220,26 +234,25 @@
     // 1. KONFIGURACJA FIREBASE (WKLEJ SWOJE DANE Z CONSOLE.FIREBASE.GOOGLE.COM)
     // =========================================================================
     const firebaseConfig = {
-      apiKey: "AIzaSyBieGKcY4eNlHkurEIoHPLPgA-6IS_68yA",
-      authDomain: "azymut-9.firebaseapp.com",
-      databaseURL: "https://azymut-9-default-rtdb.europe-west1.firebasedatabase.app/",
-      projectId: "azymut-9",
-      storageBucket: "azymut-9.firebasestorage.app",
-      messagingSenderId: "251129226900",
-      appId: "1:251129226900:web:123963732edf2617e33681"
+      apiKey: "TWOJ_API_KEY",
+      authDomain: "TWOJ_PROJEKT.firebaseapp.com",
+      databaseURL: "https://TWOJ_PROJEKT-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "TWOJ_PROJEKT",
+      storageBucket: "TWOJ_PROJEKT.appspot.com",
+      messagingSenderId: "000000000000",
+      appId: "1:000000000000:web:000000000000"
     };
 
     // Hasło do panelu organizatora (zmień na własne!)
     const ADMIN_PASSWORD = "admin123";
 
-    // Inicjalizacja Firebase
     const app = initializeApp(firebaseConfig);
     const db = getDatabase(app);
 
     // =========================================================================
     // 2. ZMIENNE GLOBALNE I INICJALIZACJA MAPY SATELITARNEJ
     // =========================================================================
-    let map, userMarker, targetCircle;
+    let map, userMarker;
     let isAdmin = false;
     let playerId = localStorage.getItem('podchody_player_id') || 'gracz_' + Math.random().toString(36).substr(2, 9);
     localStorage.setItem('podchody_player_id', playerId);
@@ -248,17 +261,16 @@
     let currentStep = parseInt(localStorage.getItem('podchody_step') || '0', 10);
     let hotspots = [];
     let currentLat = null, currentLng = null;
-    let clickedCoords = null;
 
-    // Warstwy dla Admina
-    let adminHotspotLayers = [];
+    // Warstwy dla Admina (nigdy nie dodawane do mapy zwykłego gracza)
+    let adminHotspotLayers = {}; // { [hotspotId]: { marker, circle } }
     let adminPlayerMarkers = {};
+    let editingHotspotId = null;
 
     function initMap() {
-      // Domyślny środek mapy (np. okolice Krakowa/Trzebini) przed złapaniem GPS
       map = L.map('map', { zoomControl: false }).setView([50.159, 19.471], 14);
 
-      // Darmowa mapa satelitarna Esri World Imagery + etykiety dróg
+      // Mapa satelitarna Esri World Imagery + etykiety
       L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
         attribution: 'Tiles &copy; Esri',
         maxZoom: 19
@@ -268,13 +280,25 @@
         maxZoom: 19
       }).addTo(map);
 
-      // Obsługa kliknięcia w mapę (tylko dla Admina)
-      map.on('click', (e) => {
+      // PRAWY PRZYCISK MYSZY -> postawienie nowej pinezki przez Admina
+      map.on('contextmenu', (e) => {
         if (!isAdmin) return;
-        clickedCoords = e.latlng;
-        document.getElementById('new-hs-coords').innerText = `Współrzędne: ${e.latlng.lat.toFixed(5)}, ${e.latlng.lng.toFixed(5)}`;
-        document.getElementById('hs-order').value = hotspots.length + 1;
-        document.getElementById('add-hotspot-modal').style.display = 'flex';
+        if (e.originalEvent) e.originalEvent.preventDefault();
+
+        const newHotspot = {
+          order: hotspots.length + 1,
+          radius: 25,
+          hint: "Zbliż się do wskazanego miejsca.",
+          reward: "Dotarłeś do hotspotu! Oto kolejna instrukcja.",
+          code: randomCode(6),
+          lat: e.latlng.lat,
+          lng: e.latlng.lng
+        };
+
+        const newRef = push(ref(db, 'hotspots'));
+        set(newRef, newHotspot).then(() => {
+          openHotspotEditor(newRef.key);
+        });
       });
     }
 
@@ -293,6 +317,7 @@
 
       document.getElementById('hs-count').innerText = hotspots.length;
 
+      // Hotspoty rysujemy wyłącznie w trybie administratora
       if (isAdmin) {
         renderAdminHotspots();
       } else if (playerName) {
@@ -301,7 +326,7 @@
     });
 
     // =========================================================================
-    // 4. LOGIKA UCZESTNIKA (GRACZA)
+    // 4. LOGIKA UCZESTNIKA (GRACZA) – BEZ WIDOCZNYCH HOTSPOTÓW NA MAPIE
     // =========================================================================
     window.enterGame = function() {
       const inputName = document.getElementById('player-name-input').value.trim();
@@ -330,7 +355,6 @@
           currentLat = pos.coords.latitude;
           currentLng = pos.coords.longitude;
 
-          // Aktualizacja markera gracza na jego mapie
           if (!userMarker) {
             userMarker = L.circleMarker([currentLat, currentLng], {
               radius: 9, fillColor: '#3b82f6', color: '#ffffff', weight: 3, fillOpacity: 1
@@ -340,7 +364,6 @@
             userMarker.setLatLng([currentLat, currentLng]);
           }
 
-          // Wysyłanie pozycji na żywo do Admina
           set(ref(db, 'players/' + playerId), {
             name: playerName,
             lat: currentLat,
@@ -349,10 +372,9 @@
             lastSeen: Date.now()
           });
 
-          // Sprawdzenie odległości do aktualnego hotspotu
           checkHotspotProximity();
         },
-        (err) => {
+        () => {
           document.getElementById('hud-distance').innerText = "Brak sygnału GPS!";
         },
         { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
@@ -367,7 +389,6 @@
       const dist = getDistanceMeters(currentLat, currentLng, target.lat, target.lng);
       document.getElementById('hud-distance').innerText = `Cel: ${Math.round(dist)} m`;
 
-      // Czy gracz wszedł w promień hotspotu?
       if (dist <= target.radius) {
         completeCurrentHotspot(target);
       }
@@ -381,7 +402,6 @@
       document.getElementById('unlock-message').innerText = target.reward || "Brawo! Szukaj kolejnego punktu.";
       document.getElementById('unlock-modal').style.display = 'flex';
 
-      // Aktualizacja etapu u Admina
       update(ref(db, 'players/' + playerId), { stage: currentStep + 1 });
       updatePlayerHUD();
     }
@@ -401,7 +421,6 @@
         stageBadge.innerText = "META! 🏆";
         distBox.innerText = "Ukończono!";
         clueBox.innerHTML = "<strong>Gratulacje!</strong> Odkryłeś wszystkie punkty w tej grze terenowej.";
-        if (targetCircle) map.removeLayer(targetCircle);
         return;
       }
 
@@ -440,7 +459,7 @@
     };
 
     // =========================================================================
-    // 5. LOGIKA ADMINISTRATORA (ŚLEDZENIE + HOTSPOTY)
+    // 5. LOGIKA ADMINISTRATORA (PRAWY KLIK, PRZECIĄGANIE, SUWAK, HASŁO)
     // =========================================================================
     window.openAdminLogin = function() {
       document.getElementById('admin-login-modal').style.display = 'flex';
@@ -463,54 +482,113 @@
       }
     };
 
-    window.saveHotspot = function() {
-      if (!clickedCoords) return;
-      const order = parseInt(document.getElementById('hs-order').value, 10) || 1;
-      const radius = parseInt(document.getElementById('hs-radius').value, 10) || 25;
-      const hint = document.getElementById('hs-hint').value.trim();
-      const reward = document.getElementById('hs-reward').value.trim();
-      const code = document.getElementById('hs-code').value.trim().toUpperCase();
-
-      if (!hint || !reward) {
-        alert("Uzupełnij wskazówkę oraz wiadomość po dotarciu!");
-        return;
-      }
-
-      push(ref(db, 'hotspots'), {
-        order, radius, hint, reward, code,
-        lat: clickedCoords.lat,
-        lng: clickedCoords.lng
-      });
-
-      // Wyczyść formularz
-      document.getElementById('hs-hint').value = '';
-      document.getElementById('hs-reward').value = '';
-      document.getElementById('hs-code').value = '';
-      closeModal('add-hotspot-modal');
-    };
-
     function renderAdminHotspots() {
-      adminHotspotLayers.forEach(layer => map.removeLayer(layer));
-      adminHotspotLayers = [];
+      // Usuń stare warstwy przed ponownym narysowaniem
+      Object.values(adminHotspotLayers).forEach(pair => {
+        if (pair.circle) map.removeLayer(pair.circle);
+        if (pair.marker) map.removeLayer(pair.marker);
+      });
+      adminHotspotLayers = {};
 
       hotspots.forEach(hs => {
         const circle = L.circle([hs.lat, hs.lng], {
-          radius: hs.radius, color: '#10b981', fillColor: '#10b981', fillOpacity: 0.25
+          radius: hs.radius,
+          color: '#10b981',
+          fillColor: '#10b981',
+          fillOpacity: 0.25
         }).addTo(map);
 
-        const marker = L.marker([hs.lat, hs.lng]).addTo(map)
-          .bindPopup(`<b>Punkt #${hs.order}</b> (promień ${hs.radius}m)<br><i>Wskazówka:</i> ${hs.hint}<br><i>Kod:</i> ${hs.code || 'brak'}`);
+        const marker = L.marker([hs.lat, hs.lng], {
+          draggable: true,
+          title: `Punkt #${hs.order} (przeciągnij lub kliknij)`
+        }).addTo(map);
 
-        adminHotspotLayers.push(circle, marker);
+        marker.bindTooltip(`#${hs.order} (${hs.radius}m) • Hasło: ${hs.code || '-'}`, {
+          direction: 'top',
+          offset: [0, -10]
+        });
+
+        // Przeciąganie pinezki myszką na żywo
+        marker.on('drag', (ev) => {
+          const pos = ev.target.getLatLng();
+          circle.setLatLng(pos);
+        });
+
+        marker.on('dragend', (ev) => {
+          const pos = ev.target.getLatLng();
+          update(ref(db, 'hotspots/' + hs.id), { lat: pos.lat, lng: pos.lng });
+          if (editingHotspotId === hs.id) {
+            document.getElementById('edit-hs-coords').innerText =
+              `Współrzędne: ${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}`;
+          }
+        });
+
+        // Kliknięcie w pinezkę otwiera okno edycji koła, treści i hasła
+        marker.on('click', () => {
+          openHotspotEditor(hs.id);
+        });
+
+        adminHotspotLayers[hs.id] = { circle, marker };
       });
     }
+
+    window.openHotspotEditor = function(id) {
+      const hs = hotspots.find(item => item.id === id);
+      if (!hs) return;
+
+      editingHotspotId = id;
+      document.getElementById('edit-hs-title').innerText = `Hotspot #${hs.order}`;
+      document.getElementById('edit-hs-coords').innerText =
+        `Współrzędne: ${hs.lat.toFixed(5)}, ${hs.lng.toFixed(5)}`;
+      document.getElementById('hs-order').value = hs.order;
+      document.getElementById('hs-radius').value = hs.radius;
+      document.getElementById('hs-radius-label').innerText = `${hs.radius} m`;
+      document.getElementById('hs-hint').value = hs.hint || '';
+      document.getElementById('hs-reward').value = hs.reward || '';
+      document.getElementById('hs-code').value = hs.code || '';
+
+      document.getElementById('edit-hotspot-modal').style.display = 'flex';
+    };
+
+    // Podgląd wielkości koła na mapie podczas przesuwania suwaka
+    window.previewRadiusChange = function() {
+      const val = parseInt(document.getElementById('hs-radius').value, 10) || 25;
+      document.getElementById('hs-radius-label').innerText = `${val} m`;
+      if (editingHotspotId && adminHotspotLayers[editingHotspotId]?.circle) {
+        adminHotspotLayers[editingHotspotId].circle.setRadius(val);
+      }
+    };
+
+    window.generatePasswordForHotspot = function() {
+      document.getElementById('hs-code').value = randomCode(6);
+    };
+
+    window.saveEditedHotspot = function() {
+      if (!editingHotspotId) return;
+
+      const order = parseInt(document.getElementById('hs-order').value, 10) || 1;
+      const radius = parseInt(document.getElementById('hs-radius').value, 10) || 25;
+      const hint = document.getElementById('hs-hint').value.trim() || "Zbliż się do wskazanego miejsca.";
+      const reward = document.getElementById('hs-reward').value.trim();
+      const code = document.getElementById('hs-code').value.trim().toUpperCase();
+
+      if (!reward) {
+        alert("Wpisz treść wyświetlaną po wejściu w hotspot!");
+        return;
+      }
+
+      update(ref(db, 'hotspots/' + editingHotspotId), {
+        order, radius, hint, reward, code
+      });
+
+      closeModal('edit-hotspot-modal');
+    };
 
     function listenToAllPlayers() {
       onValue(ref(db, 'players'), (snapshot) => {
         const players = snapshot.val() || {};
         const activeIds = Object.keys(players);
 
-        // Usuń markery graczy, którzy zostali wyczyszczeni
         Object.keys(adminPlayerMarkers).forEach(id => {
           if (!activeIds.includes(id)) {
             map.removeLayer(adminPlayerMarkers[id]);
@@ -533,7 +611,7 @@
         });
 
         document.getElementById('admin-stats').innerText =
-          `Podłączone urządzenia: ${activeIds.length} | Kliknij mapę, aby dodać punkt.`;
+          `Podłączone urządzenia: ${activeIds.length} • Prawy klik = nowa pinezka • Przeciągnij = przesuń • Kliknięcie pinezki = suwak, treść i hasło.`;
       });
     }
 
@@ -542,16 +620,20 @@
       container.innerHTML = '';
 
       if (hotspots.length === 0) {
-        container.innerHTML = '<p style="color:#9ca3af;">Brak utworzonych hotspotów.</p>';
+        container.innerHTML = '<p style="color:#9ca3af;">Brak utworzonych hotspotów. Kliknij prawym na mapę, aby dodać pierwszy.</p>';
       } else {
         hotspots.forEach(hs => {
           const div = document.createElement('div');
-          div.style = 'background:#111827; padding:10px; border-radius:8px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center;';
+          div.style = 'background:#111827; padding:10px; border-radius:8px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:8px;';
           div.innerHTML = `
-            <div>
-              <strong style="color:#10b981;">#${hs.order}</strong> (${hs.radius}m) – ${hs.hint.substring(0, 35)}...
+            <div style="font-size:0.88rem;">
+              <strong style="color:#10b981;">#${hs.order}</strong> (${hs.radius}m, kod: <b>${hs.code || '-'}</b>)<br>
+              <span style="color:#d1d5db;">${hs.reward.substring(0, 45)}...</span>
             </div>
-            <button class="btn-danger" onclick="deleteHotspot('${hs.id}')">Usuń</button>
+            <div style="display:flex; gap:6px;">
+              <button class="btn-secondary" onclick="closeModal('list-modal'); openHotspotEditor('${hs.id}')">Edytuj</button>
+              <button class="btn-danger" onclick="deleteHotspot('${hs.id}')">Usuń</button>
+            </div>
           `;
           container.appendChild(div);
         });
@@ -571,10 +653,19 @@
     };
 
     // =========================================================================
-    // 6. FUNKCJE POMOCNICZE (WZÓR HAVERSINE'A + MODALE)
+    // 6. FUNKCJE POMOCNICZE
     // =========================================================================
+    function randomCode(length) {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let result = '';
+      for (let i = 0; i < length; i++) {
+        result += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      return result;
+    }
+
     function getDistanceMeters(lat1, lon1, lat2, lon2) {
-      const R = 6371e3; // promień Ziemi w metrach
+      const R = 6371e3;
       const φ1 = lat1 * Math.PI / 180;
       const φ2 = lat2 * Math.PI / 180;
       const Δφ = (lat2 - lat1) * Math.PI / 180;
@@ -589,6 +680,7 @@
 
     window.closeModal = function(id) {
       document.getElementById(id).style.display = 'none';
+      if (id === 'edit-hotspot-modal') editingHotspotId = null;
     };
   </script>
 </body>
