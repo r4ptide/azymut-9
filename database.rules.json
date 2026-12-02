@@ -8,10 +8,6 @@
       ".read": true,
       ".write": true
     },
-    "announcement": {
-      ".read": true,
-      ".write": true
-    },
     "teams": {
       ".read": true,
       ".write": true
