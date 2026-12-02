@@ -31,7 +31,9 @@ const DEFAULT_AVATARS = [
   }
 ];
 
-const SESSION_STORAGE_KEY = 'azymut9_team_session_v4';
+const SESSION_STORAGE_KEY = 'azymut9_team_session_v5';
+const CTF_CAPTURE_DURATION_MS = 5000;
+const CTF_ANNOUNCEMENT_DELAY_MS = 10000;
 
 let map, userMarker, userAccuracyCircle;
 let isAdmin = false;
@@ -61,9 +63,14 @@ let gpsWatchId = null;
 let backgroundKeepAliveTimer = null;
 let wakeLockSentinel = null;
 let kothTickTimer = null;
+let ctfTickTimer = null;
 let lastKothTickAt = Date.now();
 let gpsStatusText = 'Oczekiwanie na lokalizację';
 let gpsStatusType = 'normal';
+
+let activeCtfCapture = null;
+let flashToastTimeout = null;
+const pendingCtfAnnouncementTimers = new Map();
 
 let visibilityMode = DEFAULT_VISIBILITY_MODE;
 let adminHotspotLayers = {};
@@ -74,7 +81,7 @@ let latestVisibleSnapshot = {};
 let latestTeamsDirectory = {};
 let latestScoresSnapshot = {};
 let editingHotspotId = null;
-let tempHotspotImageDataUrl = '';
+let tempHotspotMediaDataUrl = '';
 let awaitingHotspotMapClick = false;
 let draggedPlayerId = null;
 
@@ -103,16 +110,86 @@ function escapeHtml(text) {
     .replace(/"/g, '&quot;');
 }
 
-function formatPts(val) {
-  const num = Number(val) || 0;
-  return Number.isInteger(num) ? `${num} pkt` : `${num.toFixed(1)} pkt`;
+function roundPts(val) {
+  return Math.max(0, Math.round(Number(val) || 0));
 }
 
-function createCenteredHotspotLabelIcon(labelText, color, clickable = false, isKoth = false) {
-  const kothSuffix = isKoth ? ' 👑' : '';
+function formatPts(val) {
+  return `${roundPts(val)} pkt`;
+}
+
+function hexToRgb(hex) {
+  const clean = String(hex || '').replace('#', '').trim();
+  if (clean.length === 3) {
+    return {
+      r: parseInt(clean[0] + clean[0], 16),
+      g: parseInt(clean[1] + clean[1], 16),
+      b: parseInt(clean[2] + clean[2], 16)
+    };
+  }
+  if (clean.length === 6) {
+    return {
+      r: parseInt(clean.slice(0, 2), 16),
+      g: parseInt(clean.slice(2, 4), 16),
+      b: parseInt(clean.slice(4, 6), 16)
+    };
+  }
+  return { r: 255, g: 255, b: 255 };
+}
+
+function interpolateHexColor(fromHex, toHex, t) {
+  const clamped = Math.max(0, Math.min(1, t));
+  const a = hexToRgb(fromHex);
+  const b = hexToRgb(toHex);
+  const r = Math.round(a.r + (b.r - a.r) * clamped);
+  const g = Math.round(a.g + (b.g - a.g) * clamped);
+  const bl = Math.round(a.b + (b.b - a.b) * clamped);
+  return `rgb(${r}, ${g}, ${bl})`;
+}
+
+function showStatusFlashToast(message, durationMs = 3000) {
+  const el = document.getElementById('status-flash-toast');
+  if (!el) return;
+  el.textContent = message;
+  el.style.display = 'block';
+  if (flashToastTimeout) clearTimeout(flashToastTimeout);
+  flashToastTimeout = setTimeout(() => {
+    el.style.display = 'none';
+  }, durationMs);
+}
+
+function getEffectiveHotspotColor(hs, captureProgress = 0, captureTargetColor = '') {
+  if (!hs) return '#10b981';
+  if (hs.ctfEnabled) {
+    const ownerColor = (hs.ctfOwnerType === 'team' && hs.ctfOwnerId && latestTeamsDirectory[hs.ctfOwnerId]?.color)
+      ? latestTeamsDirectory[hs.ctfOwnerId].color
+      : (hs.ctfOwnerColor || '');
+
+    if (captureProgress > 0 && captureTargetColor) {
+      const startColor = ownerColor || '#ffffff';
+      return interpolateHexColor(startColor, captureTargetColor, captureProgress);
+    }
+
+    return ownerColor || '#ffffff';
+  }
+  return hs.color || '#10b981';
+}
+
+function createCenteredHotspotLabelIcon(hs, clickable = false, visualColor = '') {
+  const color = visualColor || getEffectiveHotspotColor(hs);
+  const baseName = hs.name || `Punkt #${hs.order}`;
+  let suffix = '';
+  if (hs.kothEnabled) suffix += ' 👑';
+  if (hs.ctfEnabled) {
+    suffix += hs.ctfOwnerName ? ` 🚩 ${hs.ctfOwnerName}` : ' 🚩';
+  }
+  const isLightBg = color === '#ffffff' || color === 'rgb(255, 255, 255)';
+  const textColor = isLightBg ? '#0f172a' : '#ffffff';
+  const borderCol = isLightBg ? '#0f172a' : '#ffffff';
+
   return L.divIcon({
     className: '',
-    html: `<div class="hotspot-center-label-wrap"><div class="hotspot-name-label" style="background:${escapeHtml(color)}; cursor:${clickable ? 'pointer' : 'default'};">${escapeHtml(labelText + kothSuffix)}</div></div>`,
+    html: `<div class="hotspot-center-label-wrap"><div class="hotspot-name-label" style="background:${escapeHtml(color)}; color:${textColor}; border-color:${borderCol}; cursor:${clickable ? 'pointer' : 'default'};">${escapeHtml(baseName + suffix)}</div></div>`,
     iconSize: [0, 0],
     iconAnchor: [0, 0]
   });
@@ -257,32 +334,53 @@ function triggerHotspotEntryAlert() {
   playAlertTone(880);
 }
 
+function applyAvatarSelection(nextSrc, nextLabel, isCustom) {
+  teamAvatar = nextSrc;
+  selectedAvatarLabel = nextLabel;
+  isCustomUploadedAvatar = Boolean(isCustom);
+  saveTeamSession();
+  renderAvatarPicker();
+
+  const hudAvatar = document.getElementById('hud-team-avatar');
+  if (hudAvatar) hudAvatar.src = teamAvatar;
+  if (currentLat !== null && currentLng !== null) {
+    updateUserMapMarker(currentLat, currentLng, currentAccuracy);
+    if (playerName) syncPlayerLocationToFirebase(currentLat, currentLng, currentAccuracy);
+  }
+}
+
 function renderAvatarPicker() {
-  const presetsWrap = document.getElementById('login-avatar-presets');
-  const previewEl = document.getElementById('login-avatar-preview');
-  const captionEl = document.getElementById('selected-avatar-caption');
-  const uploadBtn = document.querySelector('.avatar-upload-label');
+  const loginPresets = document.getElementById('login-avatar-presets');
+  const loginPreview = document.getElementById('login-avatar-preview');
+  const loginCaption = document.getElementById('selected-avatar-caption');
+  const loginUploadBtn = document.querySelector('#start-screen .avatar-upload-label');
 
-  if (previewEl) previewEl.src = teamAvatar;
-  if (captionEl) captionEl.textContent = selectedAvatarLabel;
-  if (uploadBtn) uploadBtn.classList.toggle('custom-active', isCustomUploadedAvatar);
-  if (!presetsWrap) return;
+  const accPresets = document.getElementById('account-avatar-presets');
+  const accPreview = document.getElementById('account-avatar-preview');
+  const accCaption = document.getElementById('account-avatar-caption');
+  const accUploadBtn = document.querySelector('#team-account-modal .avatar-upload-label');
 
-  presetsWrap.innerHTML = '';
-  DEFAULT_AVATARS.forEach((item) => {
-    const isActive = !isCustomUploadedAvatar && teamAvatar === item.src;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'avatar-preset-btn' + (isActive ? ' active' : '');
-    btn.title = item.name;
-    btn.innerHTML = `<img src="${item.src}" alt="${escapeHtml(item.name)}" />`;
-    btn.onclick = () => {
-      teamAvatar = item.src;
-      selectedAvatarLabel = item.name;
-      isCustomUploadedAvatar = false;
-      renderAvatarPicker();
-    };
-    presetsWrap.appendChild(btn);
+  if (loginPreview) loginPreview.src = teamAvatar;
+  if (loginCaption) loginCaption.textContent = selectedAvatarLabel;
+  if (loginUploadBtn) loginUploadBtn.classList.toggle('custom-active', isCustomUploadedAvatar);
+
+  if (accPreview) accPreview.src = teamAvatar;
+  if (accCaption) accCaption.textContent = selectedAvatarLabel;
+  if (accUploadBtn) accUploadBtn.classList.toggle('custom-active', isCustomUploadedAvatar);
+
+  [loginPresets, accPresets].forEach(container => {
+    if (!container) return;
+    container.innerHTML = '';
+    DEFAULT_AVATARS.forEach((item) => {
+      const isActive = !isCustomUploadedAvatar && teamAvatar === item.src;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'avatar-preset-btn' + (isActive ? ' active' : '');
+      btn.title = item.name;
+      btn.innerHTML = `<img src="${item.src}" alt="${escapeHtml(item.name)}" />`;
+      btn.onclick = () => applyAvatarSelection(item.src, item.name, false);
+      container.appendChild(btn);
+    });
   });
 }
 
@@ -308,14 +406,30 @@ function compressImageToDataUrl(file, maxWidth = 800, quality = 0.76) {
   });
 }
 
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
 window.handleTeamAvatarUpload = async function(event) {
   const file = event.target.files && event.target.files[0];
   if (!file) return;
   try {
-    teamAvatar = await compressImageToDataUrl(file, 220, 0.8);
-    selectedAvatarLabel = "Własny obraz";
-    isCustomUploadedAvatar = true;
-    renderAvatarPicker();
+    const compressed = await compressImageToDataUrl(file, 220, 0.8);
+    applyAvatarSelection(compressed, "Własny obraz", true);
+  } catch (_) {}
+};
+
+window.handleAccountAvatarUpload = async function(event) {
+  const file = event.target.files && event.target.files[0];
+  if (!file) return;
+  try {
+    const compressed = await compressImageToDataUrl(file, 220, 0.8);
+    applyAvatarSelection(compressed, "Własny obraz", true);
   } catch (_) {}
 };
 
@@ -424,8 +538,14 @@ onValue(ref(db, 'hotspots'), (snapshot) => {
         name: raw.name || `Punkt #${raw.order || idx + 1}`,
         visibility: raw.visibility === 'all' ? 'all' : 'inside_only',
         kothEnabled: Boolean(raw.kothEnabled),
-        kothPointsPerSec: Math.max(0.1, Number(raw.kothPointsPerSec) || 1),
-        kothTeamBonusPerMember: Math.max(0, Number(raw.kothTeamBonusPerMember) || 0.5),
+        kothPointsPerSec: Math.max(1, roundPts(raw.kothPointsPerSec || 1)),
+        kothTeamBonusPerMember: Math.max(0, roundPts(raw.kothTeamBonusPerMember ?? 1)),
+        ctfEnabled: Boolean(raw.ctfEnabled),
+        ctfCapturePoints: Math.max(0, roundPts(raw.ctfCapturePoints ?? 50)),
+        ctfOwnerType: raw.ctfOwnerType || '',
+        ctfOwnerId: raw.ctfOwnerId || '',
+        ctfOwnerName: raw.ctfOwnerName || '',
+        ctfOwnerColor: raw.ctfOwnerColor || '',
         description: raw.description || "",
         imageUrl: raw.imageUrl || "",
         color: raw.color || HOTSPOT_PALETTE[idx % HOTSPOT_PALETTE.length],
@@ -459,20 +579,47 @@ onValue(ref(db, 'hotspots'), (snapshot) => {
 onValue(ref(db, 'scores'), (snapshot) => {
   latestScoresSnapshot = snapshot.val() || {};
   refreshMyScoreBadge();
+  refreshTeamMembershipUI();
   renderLeaderboards();
 }, () => {});
 
 function getMyPointsValue() {
   const rec = latestScoresSnapshot[playerId];
-  return rec ? (Number(rec.points) || 0) : 0;
+  return rec ? roundPts(rec.points) : 0;
 }
 
 function refreshMyScoreBadge() {
+  const pts = getMyPointsValue();
   const badge = document.getElementById('hud-points-badge');
-  if (badge) badge.textContent = formatPts(getMyPointsValue());
+  if (badge) badge.textContent = formatPts(pts);
+
+  const accPill = document.getElementById('my-account-points-pill');
+  if (accPill) {
+    if (pts > 0) {
+      accPill.style.display = 'inline-block';
+      accPill.textContent = `Twoje punkty: ${formatPts(pts)}`;
+    } else {
+      accPill.style.display = 'none';
+    }
+  }
 }
 
-// KOTH: KAŻDY W STREFIE ZDOBYWA PUNKTY, A DRUŻYNY MAJĄ MNOŻNIK ZA LICZBĘ OSÓB Z TEJ SAMEJ DRUŻYNY W STREFIE
+function awardPointsToPlayer(deltaPoints, zoneName = '') {
+  const wholeDelta = roundPts(deltaPoints);
+  if (wholeDelta <= 0 || !playerName) return;
+  const nextPoints = roundPts(getMyPointsValue() + wholeDelta);
+  set(ref(db, 'scores/' + playerId), {
+    playerId,
+    name: playerName,
+    squadId: currentSquadId || '',
+    squadName: currentSquadName || 'Solo',
+    squadColor: currentSquadId ? currentSquadColor : '#94a3b8',
+    points: nextPoints,
+    lastZone: zoneName,
+    updatedAt: Date.now()
+  }).catch(() => {});
+}
+
 function startKothScoringLoop() {
   if (kothTickTimer) clearInterval(kothTickTimer);
   lastKothTickAt = Date.now();
@@ -493,7 +640,6 @@ function startKothScoringLoop() {
 
       activeKothName = hs.name;
 
-      // Jeśli gracz jest w drużynie, liczymy ilu graczy z TEJ SAMEJ drużyny stoi w tym Hot Spocie
       let multiplier = 1;
       if (currentSquadId) {
         let teammatesInZone = 1;
@@ -507,26 +653,248 @@ function startKothScoringLoop() {
           }
         });
         const extraTeammates = Math.max(0, teammatesInZone - 1);
-        multiplier = 1 + extraTeammates * hs.kothTeamBonusPerMember;
+        multiplier = 1 + extraTeammates * roundPts(hs.kothTeamBonusPerMember);
       }
 
-      earnedThisTick += elapsedSec * hs.kothPointsPerSec * multiplier;
+      earnedThisTick += Math.round(elapsedSec * roundPts(hs.kothPointsPerSec) * multiplier);
     });
 
     if (earnedThisTick > 0) {
-      const nextPoints = Number((getMyPointsValue() + earnedThisTick).toFixed(2));
-      set(ref(db, 'scores/' + playerId), {
-        playerId,
-        name: playerName,
-        squadId: currentSquadId || '',
-        squadName: currentSquadName || 'Solo',
-        squadColor: currentSquadId ? currentSquadColor : '#94a3b8',
-        points: nextPoints,
-        lastZone: activeKothName,
-        updatedAt: now
-      }).catch(() => {});
+      awardPointsToPlayer(roundPts(earnedThisTick), activeKothName);
     }
   }, 1000);
+}
+
+function getPlayersInsideHotspot(hs) {
+  const list = [];
+  if (!hs || Number.isNaN(hs.lat) || Number.isNaN(hs.lng)) return list;
+
+  if (!isAdmin && playerName && currentLat !== null && currentLng !== null) {
+    if (getDistanceMeters(currentLat, currentLng, hs.lat, hs.lng) <= hs.radius) {
+      list.push({
+        id: playerId,
+        name: playerName,
+        squadId: currentSquadId || '',
+        squadName: currentSquadName || '',
+        squadColor: currentSquadId ? currentSquadColor : '#38bdf8'
+      });
+    }
+  }
+
+  Object.keys(latestPlayersSnapshot || {}).forEach(pId => {
+    if (pId === playerId) return;
+    const p = latestPlayersSnapshot[pId];
+    if (!isValidTeamRecord(p)) return;
+    if (getDistanceMeters(p.lat, p.lng, hs.lat, hs.lng) <= hs.radius) {
+      list.push({
+        id: pId,
+        name: p.name || 'Gracz',
+        squadId: p.squadId || '',
+        squadName: p.squadName || '',
+        squadColor: (p.squadId && latestTeamsDirectory[p.squadId]?.color) || p.squadColor || '#38bdf8'
+      });
+    }
+  });
+
+  return list;
+}
+
+function canPlayerCaptureCtfHotspot(hs) {
+  if (!hs || !hs.ctfEnabled || isAdmin || !playerName) return { allowed: false, reason: '' };
+
+  const myOwnerType = currentSquadId ? 'team' : 'solo';
+  const myOwnerId = currentSquadId || playerId;
+
+  if (hs.ctfOwnerType === myOwnerType && hs.ctfOwnerId === myOwnerId) {
+    return { allowed: false, reason: 'Ten punkt należy już do Ciebie / Twojej drużyny.' };
+  }
+
+  if (!hs.ctfOwnerId) {
+    return { allowed: true, reason: 'Punkt neutralny — przejmowanie (5 s)...' };
+  }
+
+  const playersInZone = getPlayersInsideHotspot(hs);
+  const defendersCount = playersInZone.filter(p => {
+    if (hs.ctfOwnerType === 'team') return p.squadId === hs.ctfOwnerId;
+    return p.id === hs.ctfOwnerId;
+  }).length;
+
+  if (defendersCount === 0) {
+    return { allowed: true, reason: 'Strefa niebroniona — przejmowanie punktu (5 s)...' };
+  }
+
+  const attackersCount = playersInZone.filter(p => {
+    if (myOwnerType === 'team') return p.squadId === myOwnerId;
+    return p.id === myOwnerId;
+  }).length;
+
+  if (attackersCount > defendersCount) {
+    return {
+      allowed: true,
+      reason: `Przewaga liczebna (${attackersCount} vs ${defendersCount}) — przejmowanie (5 s)...`
+    };
+  }
+
+  return {
+    allowed: false,
+    reason: `Obrońcy są w strefie (${defendersCount} vs ${attackersCount}) — potrzebujesz większej liczby osób!`
+  };
+}
+
+function hideCtfCaptureBar() {
+  const box = document.getElementById('ctf-capture-bar-box');
+  if (box) box.style.display = 'none';
+}
+
+function applyVisualColorToPlayerHotspot(hs, colorOverride) {
+  if (!map || !hs) return;
+  const col = colorOverride || getEffectiveHotspotColor(hs);
+  if (playerHotspotCircles[hs.id]) {
+    playerHotspotCircles[hs.id].setStyle({ color: col, fillColor: col });
+  }
+  if (playerHotspotLabels[hs.id]) {
+    playerHotspotLabels[hs.id].setIcon(createCenteredHotspotLabelIcon(hs, false, col));
+  }
+}
+
+function startCtfCaptureLoop() {
+  if (ctfTickTimer) clearInterval(ctfTickTimer);
+  ctfTickTimer = setInterval(() => {
+    if (isAdmin || !playerName || currentLat === null || currentLng === null) {
+      activeCtfCapture = null;
+      hideCtfCaptureBar();
+      return;
+    }
+
+    const insideCtf = hotspots.find(hs =>
+      hs.ctfEnabled &&
+      !Number.isNaN(hs.lat) &&
+      !Number.isNaN(hs.lng) &&
+      getDistanceMeters(currentLat, currentLng, hs.lat, hs.lng) <= hs.radius
+    );
+
+    if (!insideCtf) {
+      if (activeCtfCapture) {
+        const prevHs = hotspots.find(h => h.id === activeCtfCapture.hotspotId);
+        activeCtfCapture = null;
+        if (prevHs) applyVisualColorToPlayerHotspot(prevHs);
+      }
+      hideCtfCaptureBar();
+      return;
+    }
+
+    const check = canPlayerCaptureCtfHotspot(insideCtf);
+    const box = document.getElementById('ctf-capture-bar-box');
+    const titleEl = document.getElementById('ctf-capture-title');
+    const timerEl = document.getElementById('ctf-capture-timer');
+    const fillEl = document.getElementById('ctf-progress-fill');
+    const subEl = document.getElementById('ctf-capture-sub');
+
+    if (!check.allowed) {
+      if (activeCtfCapture) {
+        activeCtfCapture = null;
+        applyVisualColorToPlayerHotspot(insideCtf);
+      }
+      const myOwnerType = currentSquadId ? 'team' : 'solo';
+      const myOwnerId = currentSquadId || playerId;
+      const alreadyMine = insideCtf.ctfOwnerType === myOwnerType && insideCtf.ctfOwnerId === myOwnerId;
+
+      if (alreadyMine) {
+        hideCtfCaptureBar();
+      } else if (box && titleEl && timerEl && fillEl && subEl) {
+        box.style.display = 'block';
+        titleEl.textContent = `CTF: ${insideCtf.name} (blokada)`;
+        timerEl.textContent = 'BLOKADA';
+        fillEl.style.width = '0%';
+        subEl.textContent = check.reason;
+      }
+      return;
+    }
+
+    const now = Date.now();
+    const targetOwnerType = currentSquadId ? 'team' : 'solo';
+    const targetOwnerId = currentSquadId || playerId;
+    const targetOwnerName = currentSquadId ? (currentSquadName || 'Drużyna') : playerName;
+    const targetColor = currentSquadId ? currentSquadColor : '#38bdf8';
+
+    if (!activeCtfCapture || activeCtfCapture.hotspotId !== insideCtf.id || activeCtfCapture.targetOwnerId !== targetOwnerId) {
+      activeCtfCapture = {
+        hotspotId: insideCtf.id,
+        startedAt: now,
+        targetOwnerType,
+        targetOwnerId,
+        targetOwnerName,
+        targetColor
+      };
+    }
+
+    const elapsed = now - activeCtfCapture.startedAt;
+    const progress = Math.min(1, elapsed / CTF_CAPTURE_DURATION_MS);
+    const pct = progress * 100;
+    const remainingSec = Math.max(0, (CTF_CAPTURE_DURATION_MS - elapsed) / 1000);
+
+    const animatedColor = getEffectiveHotspotColor(insideCtf, progress, targetColor);
+    if (insideCtf.visibility === 'all' || insideHotspotIds.has(insideCtf.id)) {
+      ensurePlayerCircleVisible(insideCtf, animatedColor);
+    }
+
+    if (box && titleEl && timerEl && fillEl && subEl) {
+      box.style.display = 'block';
+      titleEl.textContent = `Przejmowanie CTF: ${insideCtf.name}`;
+      timerEl.textContent = `${remainingSec.toFixed(1)} s`;
+      fillEl.style.width = `${pct}%`;
+      fillEl.style.background = targetColor;
+      subEl.textContent = check.reason;
+    }
+
+    if (elapsed >= CTF_CAPTURE_DURATION_MS) {
+      const doneCapture = { ...activeCtfCapture };
+      activeCtfCapture = null;
+      hideCtfCaptureBar();
+      completeCtfCapture(insideCtf, doneCapture);
+    }
+  }, 100);
+}
+
+function scheduleGlobalCtfAnnouncement(hotspotName, capturerName, hotspotId) {
+  if (pendingCtfAnnouncementTimers.has(hotspotId)) {
+    clearTimeout(pendingCtfAnnouncementTimers.get(hotspotId));
+  }
+  const timerId = setTimeout(() => {
+    pendingCtfAnnouncementTimers.delete(hotspotId);
+    const id = 'ctf_ann_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    set(ref(db, 'announcement'), {
+      id,
+      text: `Punkt „${hotspotName}” został przejęty przez: ${capturerName}!`,
+      sentAt: Date.now()
+    }).catch(() => {});
+  }, CTF_ANNOUNCEMENT_DELAY_MS);
+  pendingCtfAnnouncementTimers.set(hotspotId, timerId);
+}
+
+function completeCtfCapture(hs, captureMeta) {
+  if (!hs || !playerName) return;
+  const ownerType = captureMeta.targetOwnerType;
+  const ownerId = captureMeta.targetOwnerId;
+  const ownerName = captureMeta.targetOwnerName;
+  const ownerColor = captureMeta.targetColor;
+
+  update(ref(db, 'hotspots/' + hs.id), {
+    ctfOwnerType: ownerType,
+    ctfOwnerId: ownerId,
+    ctfOwnerName: ownerName,
+    ctfOwnerColor: ownerColor,
+    ctfCapturedAt: Date.now()
+  })
+    .then(() => {
+      if (hs.ctfCapturePoints > 0) {
+        awardPointsToPlayer(roundPts(hs.ctfCapturePoints), `${hs.name} (CTF)`);
+      }
+      playAlertTone(1040);
+      showStatusFlashToast(`Przejęto „${hs.name}” dla: ${ownerName}`, 3000);
+      scheduleGlobalCtfAnnouncement(hs.name, ownerName, hs.id);
+    })
+    .catch(() => {});
 }
 
 function rankMedalClass(idx) {
@@ -549,7 +917,7 @@ function buildLeaderboardHtml(targetElId) {
 
   const entries = Object.values(latestScoresSnapshot || {}).filter(x => x && x.name);
   if (entries.length === 0) {
-    el.innerHTML = '<div style="font-size:0.78rem; color:#94a3b8;">Brak punktów w rankingu KOTH.</div>';
+    el.innerHTML = '<div style="font-size:0.78rem; color:#94a3b8;">Brak punktów w rankingu.</div>';
     return;
   }
 
@@ -559,14 +927,19 @@ function buildLeaderboardHtml(targetElId) {
     const tName = item.squadId ? (item.squadName || 'Drużyna') : `${item.name} (Solo)`;
     const tColor = (item.squadId && latestTeamsDirectory[item.squadId]?.color) || item.squadColor || '#94a3b8';
     const prev = teamTotals.get(tKey) || { name: tName, color: tColor, points: 0 };
-    prev.points += Number(item.points) || 0;
+    prev.points = roundPts(prev.points + roundPts(item.points));
     teamTotals.set(tKey, prev);
   });
 
-  const sortedTeams = Array.from(teamTotals.values()).sort((a, b) => b.points - a.points);
-  const sortedPlayers = [...entries].sort((a, b) => (Number(b.points) || 0) - (Number(a.points) || 0));
+  const sortedTeams = Array.from(teamTotals.values())
+    .sort((a, b) => b.points - a.points)
+    .slice(0, 5);
 
-  let html = '<div class="lb-section-title">Drużyny / Solo</div>';
+  const sortedPlayers = [...entries]
+    .sort((a, b) => roundPts(b.points) - roundPts(a.points))
+    .slice(0, 25);
+
+  let html = '<div class="lb-section-title">TOP 5 Drużyny</div>';
   sortedTeams.forEach((t, idx) => {
     html += `
       <div class="lb-row ${rankMedalClass(idx)}" style="border-left:4px solid ${escapeHtml(t.color)};">
@@ -579,7 +952,7 @@ function buildLeaderboardHtml(targetElId) {
     `;
   });
 
-  html += '<div class="lb-section-title">Gracze</div>';
+  html += '<div class="lb-section-title">TOP 25 Gracze</div>';
   sortedPlayers.forEach((p, idx) => {
     html += `
       <div class="lb-row ${rankMedalClass(idx)}">
@@ -699,8 +1072,10 @@ onValue(ref(db, 'teams'), (snapshot) => {
   }
   if (!isAdmin && playerName) {
     renderPlayerPeerMarkers();
+    evaluateHotspotZones();
   }
   if (isAdmin) {
+    renderAdminHotspots();
     renderAdminTeamsMarkers(latestPlayersSnapshot);
   }
   renderLeaderboards();
@@ -726,6 +1101,7 @@ function activatePlayerSession(nameToUse) {
   startTrackingGPS();
   startBackgroundKeepAlive();
   startKothScoringLoop();
+  startCtfCaptureLoop();
   listenToPeersForPlayer();
 }
 
@@ -743,6 +1119,7 @@ window.openTeamAccountModal = function() {
   if (inp) inp.value = playerName;
   if (joinInput) joinInput.value = '';
   if (createInput) createInput.value = '';
+  renderAvatarPicker();
   refreshTeamMembershipUI();
   document.getElementById('team-account-modal').style.display = 'flex';
 };
@@ -754,8 +1131,16 @@ function refreshTeamMembershipUI() {
   const leaveBtn = document.getElementById('leave-team-btn');
   const hudTeamBadge = document.getElementById('hud-team-badge');
 
+  const createInput = document.getElementById('create-team-name-input');
+  const createBtn = document.getElementById('create-team-submit-btn');
+  const joinInput = document.getElementById('join-team-code-input');
+  const joinBtn = document.getElementById('join-team-submit-btn');
+  const lockedNotice = document.getElementById('team-locked-notice');
+
   const hasSquad = Boolean(currentSquadId);
   const label = hasSquad ? (currentSquadName || 'Drużyna') : 'Solo';
+
+  refreshMyScoreBadge();
 
   if (infoEl) {
     infoEl.textContent = hasSquad ? `Drużyna: ${label}` : 'Drużyna: brak (gra solo)';
@@ -770,6 +1155,13 @@ function refreshTeamMembershipUI() {
   if (leaveBtn) {
     leaveBtn.style.display = hasSquad ? 'block' : 'none';
   }
+
+  if (createInput) createInput.disabled = hasSquad;
+  if (createBtn) createBtn.disabled = hasSquad;
+  if (joinInput) joinInput.disabled = hasSquad;
+  if (joinBtn) joinBtn.disabled = hasSquad;
+  if (lockedNotice) lockedNotice.style.display = hasSquad ? 'block' : 'none';
+
   if (hudTeamBadge) {
     hudTeamBadge.textContent = (hasSquad && currentSquadCode) ? `${label} [${currentSquadCode}]` : label;
     hudTeamBadge.style.background = hasSquad ? `${currentSquadColor}33` : 'rgba(59, 130, 246, 0.2)';
@@ -784,13 +1176,7 @@ window.copyActiveTeamCode = function() {
   }
 };
 
-window.createTeamWithCode = function() {
-  const rawName = (document.getElementById('create-team-name-input').value || '').trim();
-  const teamName = rawName || `Drużyna ${playerName || 'Gracza'}`;
-  const code = randomCode(6);
-  const color = randomTeamColor();
-  const squadId = 'team_' + code;
-
+function finishTeamCreationLocally(squadId, teamName, code, color) {
   currentSquadId = squadId;
   currentSquadName = teamName;
   currentSquadCode = code;
@@ -801,6 +1187,25 @@ window.createTeamWithCode = function() {
   localStorage.setItem('azymut9_squad_color', currentSquadColor);
   saveTeamSession();
 
+  refreshTeamMembershipUI();
+  if (currentLat !== null && currentLng !== null) {
+    updateUserMapMarker(currentLat, currentLng, currentAccuracy);
+  }
+  renderPlayerPeerMarkers();
+  closeModal('team-account-modal');
+  showStatusFlashToast(`Drużyna "${teamName}" została utworzona`, 3000);
+}
+
+window.createTeamWithCode = function() {
+  if (currentSquadId) return;
+  const rawName = (document.getElementById('create-team-name-input').value || '').trim();
+  const teamName = rawName || `Drużyna ${playerName || 'Gracza'}`;
+  const code = randomCode(6);
+  const color = randomTeamColor();
+  const squadId = 'team_' + code;
+
+  finishTeamCreationLocally(squadId, teamName, code, color);
+
   const updates = {};
   updates[`teams/${squadId}`] = { id: squadId, name: teamName, code, color, createdAt: Date.now() };
   updates[`players/${playerId}/squadId`] = squadId;
@@ -808,16 +1213,11 @@ window.createTeamWithCode = function() {
   updates[`players/${playerId}/squadCode`] = code;
   updates[`players/${playerId}/squadColor`] = color;
 
-  update(ref(db), updates)
-    .then(() => {
-      refreshTeamMembershipUI();
-      if (currentLat !== null && currentLng !== null) updateUserMapMarker(currentLat, currentLng, currentAccuracy);
-      renderPlayerPeerMarkers();
-    })
-    .catch(() => {});
+  update(ref(db), updates).catch(() => {});
 };
 
 window.joinTeamByTeamCode = function() {
+  if (currentSquadId) return;
   const enteredCode = (document.getElementById('join-team-code-input').value || '').trim().toUpperCase();
   if (!enteredCode) return;
 
@@ -860,22 +1260,23 @@ window.joinTeamByTeamCode = function() {
   localStorage.setItem('azymut9_squad_color', currentSquadColor);
   saveTeamSession();
 
+  refreshTeamMembershipUI();
+  if (currentLat !== null && currentLng !== null) updateUserMapMarker(currentLat, currentLng, currentAccuracy);
+  renderPlayerPeerMarkers();
+  closeModal('team-account-modal');
+  showStatusFlashToast(`Dołączono do drużyny "${currentSquadName}"`, 3000);
+
   update(ref(db, 'players/' + playerId), {
     squadId: currentSquadId,
     squadName: currentSquadName,
     squadCode: currentSquadCode,
     squadColor: currentSquadColor
-  })
-    .then(() => {
-      refreshTeamMembershipUI();
-      if (currentLat !== null && currentLng !== null) updateUserMapMarker(currentLat, currentLng, currentAccuracy);
-      renderPlayerPeerMarkers();
-    })
-    .catch(() => {});
+  }).catch(() => {});
 };
 
 window.leaveCurrentTeam = function() {
   if (!currentSquadId) return;
+  const oldName = currentSquadName;
   currentSquadId = '';
   currentSquadName = '';
   currentSquadCode = '';
@@ -890,6 +1291,7 @@ window.leaveCurrentTeam = function() {
   refreshTeamMembershipUI();
   if (currentLat !== null && currentLng !== null) updateUserMapMarker(currentLat, currentLng, currentAccuracy);
   renderPlayerPeerMarkers();
+  if (oldName) showStatusFlashToast(`Opuszczono drużynę "${oldName}"`, 3000);
 };
 
 window.saveTeamNickname = function() {
@@ -914,11 +1316,17 @@ window.selfLogoutTeam = function() {
 function cleanupPlayerSessionToLoginScreen() {
   playerName = '';
   playerEnteredAt = 0;
+  activeCtfCapture = null;
+  hideCtfCaptureBar();
   clearTeamSession();
   stopBackgroundKeepAlive();
   if (kothTickTimer) {
     clearInterval(kothTickTimer);
     kothTickTimer = null;
+  }
+  if (ctfTickTimer) {
+    clearInterval(ctfTickTimer);
+    ctfTickTimer = null;
   }
   if (gpsWatchId !== null) {
     navigator.geolocation.clearWatch(gpsWatchId);
@@ -1135,20 +1543,22 @@ function clearPlayerHotspotLayers() {
   playerHotspotLabels = {};
 }
 
-function ensurePlayerCircleVisible(hs) {
+function ensurePlayerCircleVisible(hs, colorOverride = '') {
   if (!map || !hs) return;
-  const col = hs.color || '#10b981';
-  const hsName = hs.name || `Punkt #${hs.order}`;
+  const col = colorOverride || getEffectiveHotspotColor(hs);
 
   if (!playerHotspotCircles[hs.id]) {
     playerHotspotCircles[hs.id] = L.circle([hs.lat, hs.lng], {
       radius: hs.radius, color: col, weight: 3, fillColor: col, fillOpacity: 0.24
     }).addTo(map);
   } else {
-    playerHotspotCircles[hs.id].setLatLng([hs.lat, hs.lng]).setRadius(hs.radius);
+    playerHotspotCircles[hs.id]
+      .setLatLng([hs.lat, hs.lng])
+      .setRadius(hs.radius)
+      .setStyle({ color: col, fillColor: col });
   }
 
-  const labelIcon = createCenteredHotspotLabelIcon(hsName, col, false, hs.kothEnabled);
+  const labelIcon = createCenteredHotspotLabelIcon(hs, false, col);
   if (!playerHotspotLabels[hs.id]) {
     playerHotspotLabels[hs.id] = L.marker([hs.lat, hs.lng], {
       icon: labelIcon,
@@ -1191,10 +1601,18 @@ function evaluateHotspotZones() {
     const isInside = dist <= hs.radius;
     const wasInside = insideHotspotIds.has(hs.id);
 
+    const activeOverrideColor = (activeCtfCapture && activeCtfCapture.hotspotId === hs.id)
+      ? getEffectiveHotspotColor(
+          hs,
+          Math.min(1, (Date.now() - activeCtfCapture.startedAt) / CTF_CAPTURE_DURATION_MS),
+          activeCtfCapture.targetColor
+        )
+      : '';
+
     if (hs.visibility === 'all' || isInside) {
-      ensurePlayerCircleVisible(hs);
+      ensurePlayerCircleVisible(hs, activeOverrideColor);
     } else {
-      removePlayerCircle(hs.id);
+      removePlayerCircle(hs);
     }
 
     if (isInside) {
@@ -1214,26 +1632,26 @@ function evaluateHotspotZones() {
   if (insideNowList.length > 0) {
     if (!currentInsideHotspot || !insideHotspotIds.has(currentInsideHotspot.id)) {
       currentInsideHotspot = insideNowList[0];
+    } else {
+      currentInsideHotspot = insideNowList.find(h => h.id === currentInsideHotspot.id) || insideNowList[0];
     }
   } else {
     currentInsideHotspot = null;
     document.getElementById('hotspot-toast').style.display = 'none';
     const detailsModal = document.getElementById('hotspot-details-modal');
     if (detailsModal && detailsModal.style.display === 'flex') {
-      detailsModal.style.display = 'none';
+      closeHotspotDetailsModal();
     }
   }
 
   updateHotspotControlsState();
+  updatePlayerHUD();
 }
 
 function updateHotspotControlsState() {
   const canAccessHotspotInfo = Boolean(!isAdmin && currentInsideHotspot && insideHotspotIds.has(currentInsideHotspot.id));
   const restoreBtn = document.getElementById('restore-hotspot-btn');
-  const openBtn = document.getElementById('open-hotspot-msg-btn');
-
   if (restoreBtn) restoreBtn.disabled = !canAccessHotspotInfo;
-  if (openBtn) openBtn.disabled = !canAccessHotspotInfo;
 }
 
 function showHotspotToast(hs, customMsg) {
@@ -1259,6 +1677,36 @@ window.restoreHotspotNotification = function() {
   showHotspotToast(currentInsideHotspot);
 };
 
+function extractYouTubeEmbedUrl(url) {
+  const clean = String(url || '').trim();
+  const match = clean.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/);
+  return match ? `https://www.youtube.com/embed/${match[1]}?rel=0` : '';
+}
+
+function buildHotspotMediaHtml(mediaSrc) {
+  const src = String(mediaSrc || '').trim();
+  if (!src) return '';
+
+  const ytEmbed = extractYouTubeEmbedUrl(src);
+  if (ytEmbed) {
+    return `<div class="hotspot-embed-wrap"><iframe src="${escapeHtml(ytEmbed)}" allowfullscreen allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"></iframe></div>`;
+  }
+
+  const isVideoData = src.startsWith('data:video/');
+  const isVideoExt = /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(src);
+  if (isVideoData || isVideoExt) {
+    return `<video class="hotspot-responsive-video" src="${escapeHtml(src)}" controls playsinline></video>`;
+  }
+
+  const isImageData = src.startsWith('data:image/');
+  const isImageExt = /\.(png|jpe?g|gif|webp|svg|bmp)(\?.*)?$/i.test(src);
+  if (isImageData || isImageExt) {
+    return `<img src="${escapeHtml(src)}" alt="Multimedia punktu" class="hotspot-responsive-img" />`;
+  }
+
+  return `<a href="${escapeHtml(src)}" target="_blank" rel="noopener noreferrer" class="hotspot-external-link-btn">Otwórz link ↗</a>`;
+}
+
 window.openHotspotDetailsModal = function() {
   if (!currentInsideHotspot || !insideHotspotIds.has(currentInsideHotspot.id)) {
     updateHotspotControlsState();
@@ -1268,16 +1716,30 @@ window.openHotspotDetailsModal = function() {
   document.getElementById('details-hs-name').innerText = hs.name || `Punkt #${hs.order}`;
   document.getElementById('details-hs-desc').innerText = hs.description || 'Brak dodatkowej treści.';
 
-  const imgEl = document.getElementById('details-hs-image');
-  if (hs.imageUrl) {
-    imgEl.src = hs.imageUrl;
-    imgEl.style.display = 'block';
-  } else {
-    imgEl.style.display = 'none';
-    imgEl.removeAttribute('src');
+  const ctfBadge = document.getElementById('details-hs-ctf-badge');
+  if (ctfBadge) {
+    if (hs.ctfEnabled) {
+      ctfBadge.style.display = 'inline-block';
+      ctfBadge.textContent = hs.ctfOwnerName
+        ? `CTF • Przejęty przez: ${hs.ctfOwnerName}`
+        : 'CTF • Punkt neutralny (kontur biały)';
+    } else {
+      ctfBadge.style.display = 'none';
+    }
+  }
+
+  const mediaContainer = document.getElementById('details-hs-media-container');
+  if (mediaContainer) {
+    mediaContainer.innerHTML = buildHotspotMediaHtml(hs.imageUrl);
   }
 
   document.getElementById('hotspot-details-modal').style.display = 'flex';
+};
+
+window.closeHotspotDetailsModal = function() {
+  const mediaContainer = document.getElementById('details-hs-media-container');
+  if (mediaContainer) mediaContainer.innerHTML = '';
+  closeModal('hotspot-details-modal');
 };
 
 function updatePlayerHUD() {
@@ -1298,9 +1760,15 @@ function updatePlayerHUD() {
   stageBadge.innerText = playerName || 'Gracz';
   refreshTeamMembershipUI();
   refreshMyScoreBadge();
-  clueBox.innerText = currentInsideHotspot
-    ? `Uwaga, właśnie wkroczyłeś do Hot Spotu: ${currentInsideHotspot.name}`
-    : "Aktywna nawigacja terenowa AZYMUT-9.";
+
+  if (currentInsideHotspot) {
+    const ctfOwnerInfo = currentInsideHotspot.ctfEnabled
+      ? ` • Właściciel CTF: ${currentInsideHotspot.ctfOwnerName || 'Neutralny'}`
+      : '';
+    clueBox.innerText = `Uwaga, właśnie wkroczyłeś do Hot Spotu: ${currentInsideHotspot.name}${ctfOwnerInfo}`;
+  } else {
+    clueBox.innerText = "Aktywna nawigacja terenowa AZYMUT-9.";
+  }
 }
 
 window.openCodeModal = function() {
@@ -1332,11 +1800,17 @@ window.checkManualCode = function() {
 function switchPlayerToAdminMode() {
   playerName = '';
   playerEnteredAt = 0;
+  activeCtfCapture = null;
+  hideCtfCaptureBar();
   clearTeamSession();
   stopBackgroundKeepAlive();
   if (kothTickTimer) {
     clearInterval(kothTickTimer);
     kothTickTimer = null;
+  }
+  if (ctfTickTimer) {
+    clearInterval(ctfTickTimer);
+    ctfTickTimer = null;
   }
   if (gpsWatchId !== null) {
     navigator.geolocation.clearWatch(gpsWatchId);
@@ -1487,13 +1961,12 @@ function renderAdminHotspots() {
   adminHotspotLayers = {};
 
   hotspots.forEach(hs => {
-    const color = hs.color || '#10b981';
-    const labelText = hs.name || `Punkt #${hs.order}`;
+    const color = getEffectiveHotspotColor(hs);
     const circle = L.circle([hs.lat, hs.lng], {
       radius: hs.radius, color, weight: 3, fillColor: color, fillOpacity: 0.22
     }).addTo(map);
 
-    const handleIcon = createCenteredHotspotLabelIcon(labelText, color, true, hs.kothEnabled);
+    const handleIcon = createCenteredHotspotLabelIcon(hs, true, color);
     const centerHandle = L.marker([hs.lat, hs.lng], { icon: handleIcon, draggable: true }).addTo(map);
     let justDragged = false;
 
@@ -1540,15 +2013,17 @@ function renderHotspotsListContainer() {
   hotspots.forEach(hs => {
     const visLabel = hs.visibility === 'all' ? 'Wszyscy' : 'W środku';
     const kothTag = hs.kothEnabled ? ` • KOTH (${hs.kothPointsPerSec}/s, +${hs.kothTeamBonusPerMember}/os)` : '';
+    const ctfTag = hs.ctfEnabled ? ` • CTF (${hs.ctfOwnerName || 'Neutralny'})` : '';
+    const effectiveCol = getEffectiveHotspotColor(hs);
     const div = document.createElement('div');
     div.style = 'background:#0f172a; border:1px solid #334155; padding:10px 12px; border-radius:12px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;';
     div.innerHTML = `
       <div style="font-size:0.86rem; flex:1; min-width:180px;">
         <div style="display:flex; align-items:center; gap:6px;">
-          <span style="display:inline-block; width:12px; height:12px; border-radius:50%; background:${hs.color};"></span>
+          <span style="display:inline-block; width:12px; height:12px; border-radius:50%; background:${effectiveCol}; border:1px solid #475569;"></span>
           <strong>#${hs.order} ${escapeHtml(hs.name)}</strong>
         </div>
-        <span style="color:#94a3b8; font-size:0.78rem;">Promień: <b>${hs.radius} m</b> • ${visLabel}${kothTag} • Kod: <b>${escapeHtml(hs.code || '-')}</b></span>
+        <span style="color:#94a3b8; font-size:0.78rem;">Promień: <b>${hs.radius} m</b> • ${visLabel}${kothTag}${ctfTag} • Kod: <b>${escapeHtml(hs.code || '-')}</b></span>
       </div>
       <div style="display:flex; gap:6px;">
         <button type="button" class="btn-secondary btn-xs" onclick="focusHotspotOnMap('${hs.id}')">Pokaż</button>
@@ -1579,14 +2054,18 @@ function renderBulkDeleteHotspotsList() {
 
   hotspots.forEach(hs => {
     const checked = selectedHotspotIdsForDelete.has(hs.id);
+    const modes = [];
+    if (hs.kothEnabled) modes.push('KOTH');
+    if (hs.ctfEnabled) modes.push('CTF');
+    const modeSuffix = modes.length ? ` • ${modes.join('/')}` : '';
     const row = document.createElement('div');
     row.className = 'bulk-delete-row';
     row.innerHTML = `
       <label>
         <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleSingleHotspotForDelete('${hs.id}', this.checked)" />
-        <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:${hs.color || '#10b981'};"></span>
+        <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:${getEffectiveHotspotColor(hs)}; border:1px solid #475569;"></span>
         <strong>#${hs.order} ${escapeHtml(hs.name)}</strong>
-        <span style="color:#94a3b8; font-size:0.76rem;">(${hs.radius} m${hs.kothEnabled ? ' • KOTH' : ''})</span>
+        <span style="color:#94a3b8; font-size:0.76rem;">(${hs.radius} m${modeSuffix})</span>
       </label>
     `;
     listEl.appendChild(row);
@@ -1649,7 +2128,13 @@ window.startPickingHotspotOnMap = function() {
       visibility: 'inside_only',
       kothEnabled: false,
       kothPointsPerSec: 1,
-      kothTeamBonusPerMember: 0.5,
+      kothTeamBonusPerMember: 1,
+      ctfEnabled: false,
+      ctfCapturePoints: 50,
+      ctfOwnerType: '',
+      ctfOwnerId: '',
+      ctfOwnerName: '',
+      ctfOwnerColor: '',
       description: "",
       imageUrl: "",
       color: HOTSPOT_PALETTE[(nextOrder - 1) % HOTSPOT_PALETTE.length],
@@ -1669,15 +2154,51 @@ window.startPickingHotspotOnMap = function() {
 window.toggleKothOptionsUI = function() {
   const checked = Boolean(document.getElementById('hs-koth-enabled')?.checked);
   const box = document.getElementById('hs-koth-settings');
-  if (box) box.style.display = checked ? 'grid' : 'none';
+  if (box) box.style.display = checked ? 'block' : 'none';
 };
+
+window.toggleCtfOptionsUI = function() {
+  const checked = Boolean(document.getElementById('hs-ctf-enabled')?.checked);
+  const box = document.getElementById('hs-ctf-settings');
+  if (box) box.style.display = checked ? 'block' : 'none';
+};
+
+window.resetCtfOwnerInEditor = function() {
+  if (!isAdmin || !editingHotspotId) return;
+  update(ref(db, 'hotspots/' + editingHotspotId), {
+    ctfOwnerType: '',
+    ctfOwnerId: '',
+    ctfOwnerName: '',
+    ctfOwnerColor: ''
+  })
+    .then(() => {
+      const statusEl = document.getElementById('hs-ctf-owner-status');
+      if (statusEl) statusEl.textContent = 'Neutralny';
+    })
+    .catch(() => {});
+};
+
+function renderEditorMediaPreview(mediaSrc) {
+  const wrap = document.getElementById('hs-media-preview-wrap');
+  const container = document.getElementById('hs-media-preview-container');
+  if (!wrap || !container) return;
+
+  if (!mediaSrc) {
+    wrap.style.display = 'none';
+    container.innerHTML = '';
+    return;
+  }
+
+  container.innerHTML = buildHotspotMediaHtml(mediaSrc);
+  wrap.style.display = 'block';
+}
 
 window.openHotspotEditor = function(id) {
   const hs = hotspots.find(item => item.id === id);
   if (!hs) return;
 
   editingHotspotId = id;
-  tempHotspotImageDataUrl = hs.imageUrl || '';
+  tempHotspotMediaDataUrl = hs.imageUrl || '';
 
   document.getElementById('edit-hs-title').innerText = `Edycja: ${hs.name}`;
   document.getElementById('edit-hs-coords').innerText = `Współrzędne: ${hs.lat.toFixed(5)}, ${hs.lng.toFixed(5)}`;
@@ -1685,23 +2206,22 @@ window.openHotspotEditor = function(id) {
   document.getElementById('hs-visibility').value = hs.visibility === 'all' ? 'all' : 'inside_only';
 
   document.getElementById('hs-koth-enabled').checked = Boolean(hs.kothEnabled);
-  document.getElementById('hs-koth-pps').value = hs.kothPointsPerSec || 1;
-  document.getElementById('hs-koth-bonus').value = hs.kothTeamBonusPerMember ?? 0.5;
+  document.getElementById('hs-koth-pps').value = roundPts(hs.kothPointsPerSec || 1);
+  document.getElementById('hs-koth-bonus').value = roundPts(hs.kothTeamBonusPerMember ?? 1);
   toggleKothOptionsUI();
 
-  document.getElementById('hs-description').value = hs.description || '';
-  document.getElementById('hs-image-url').value = (hs.imageUrl && !hs.imageUrl.startsWith('data:')) ? hs.imageUrl : '';
-  document.getElementById('hs-image-file').value = '';
-
-  const previewWrap = document.getElementById('hs-image-preview-wrap');
-  const previewImg = document.getElementById('hs-image-preview');
-  if (hs.imageUrl) {
-    previewImg.src = hs.imageUrl;
-    previewWrap.style.display = 'block';
-  } else {
-    previewWrap.style.display = 'none';
-    previewImg.removeAttribute('src');
+  document.getElementById('hs-ctf-enabled').checked = Boolean(hs.ctfEnabled);
+  document.getElementById('hs-ctf-points').value = roundPts(hs.ctfCapturePoints ?? 50);
+  const ctfStatusEl = document.getElementById('hs-ctf-owner-status');
+  if (ctfStatusEl) {
+    ctfStatusEl.textContent = hs.ctfOwnerName || 'Neutralny';
   }
+  toggleCtfOptionsUI();
+
+  document.getElementById('hs-description').value = hs.description || '';
+  document.getElementById('hs-media-url').value = (hs.imageUrl && !hs.imageUrl.startsWith('data:')) ? hs.imageUrl : '';
+  document.getElementById('hs-media-file').value = '';
+  renderEditorMediaPreview(hs.imageUrl || '');
 
   document.getElementById('hs-color').value = hs.color || '#10b981';
   document.getElementById('hs-order').value = hs.order;
@@ -1713,11 +2233,22 @@ window.openHotspotEditor = function(id) {
   document.getElementById('edit-hotspot-modal').style.display = 'flex';
 };
 
+function updateCustomSliderVisual(val) {
+  const sliderMin = 5;
+  const sliderMax = 500;
+  const pct = Math.max(0, Math.min(100, ((val - sliderMin) / (sliderMax - sliderMin)) * 100));
+  const fillEl = document.getElementById('hs-radius-fill');
+  const thumbEl = document.getElementById('hs-radius-thumb');
+  if (fillEl) fillEl.style.width = `${pct}%`;
+  if (thumbEl) thumbEl.style.left = `${pct}%`;
+}
+
 function applyRadiusUI(radiusMeters) {
-  const cleanRadius = Math.max(5, parseInt(radiusMeters, 10) || 30);
+  const cleanRadius = Math.max(5, roundPts(radiusMeters || 30));
   document.getElementById('hs-radius-input').value = cleanRadius;
   document.getElementById('hs-radius').value = Math.min(500, cleanRadius);
   document.getElementById('hs-radius-label').innerText = `${cleanRadius} m`;
+  updateCustomSliderVisual(Math.min(500, cleanRadius));
 
   const color = document.getElementById('hs-color').value || '#10b981';
   if (editingHotspotId && adminHotspotLayers[editingHotspotId]?.circle) {
@@ -1735,6 +2266,7 @@ window.syncRadiusFromInput = function() {
   if (Number.isNaN(val) || val < 5) return;
   document.getElementById('hs-radius').value = Math.min(500, val);
   document.getElementById('hs-radius-label').innerText = `${val} m`;
+  updateCustomSliderVisual(Math.min(500, val));
   const color = document.getElementById('hs-color').value || '#10b981';
   if (editingHotspotId && adminHotspotLayers[editingHotspotId]?.circle) {
     adminHotspotLayers[editingHotspotId].circle.setRadius(val);
@@ -1747,24 +2279,37 @@ window.previewHotspotStyle = function() {
   applyRadiusUI(val);
 };
 
-window.handleHotspotImageFile = async function(event) {
+window.handleHotspotMediaFile = async function(event) {
   const file = event.target.files && event.target.files[0];
   if (!file) return;
   try {
-    tempHotspotImageDataUrl = await compressImageToDataUrl(file, 800, 0.75);
-    document.getElementById('hs-image-url').value = '';
-    const previewImg = document.getElementById('hs-image-preview');
-    previewImg.src = tempHotspotImageDataUrl;
-    document.getElementById('hs-image-preview-wrap').style.display = 'block';
+    const isGif = file.type === 'image/gif';
+    const isVideo = file.type.startsWith('video/');
+    if (isGif || isVideo) {
+      tempHotspotMediaDataUrl = await readFileAsDataUrl(file);
+    } else {
+      tempHotspotMediaDataUrl = await compressImageToDataUrl(file, 850, 0.78);
+    }
+    document.getElementById('hs-media-url').value = '';
+    renderEditorMediaPreview(tempHotspotMediaDataUrl);
   } catch (_) {}
 };
 
-window.clearHotspotImage = function() {
-  tempHotspotImageDataUrl = '';
-  document.getElementById('hs-image-url').value = '';
-  document.getElementById('hs-image-file').value = '';
-  document.getElementById('hs-image-preview-wrap').style.display = 'none';
-  document.getElementById('hs-image-preview').removeAttribute('src');
+window.handleHotspotMediaUrlInput = function() {
+  const typedUrl = document.getElementById('hs-media-url').value.trim();
+  if (typedUrl) {
+    tempHotspotMediaDataUrl = '';
+    renderEditorMediaPreview(typedUrl);
+  } else {
+    renderEditorMediaPreview(tempHotspotMediaDataUrl);
+  }
+};
+
+window.clearHotspotMedia = function() {
+  tempHotspotMediaDataUrl = '';
+  document.getElementById('hs-media-url').value = '';
+  document.getElementById('hs-media-file').value = '';
+  renderEditorMediaPreview('');
 };
 
 window.previewHotspotPosition = function() {
@@ -1785,12 +2330,17 @@ window.saveEditedHotspot = function() {
   if (!editingHotspotId) return;
   const name = document.getElementById('hs-name').value.trim();
   const visibility = document.getElementById('hs-visibility').value === 'all' ? 'all' : 'inside_only';
+
   const kothEnabled = Boolean(document.getElementById('hs-koth-enabled').checked);
-  const kothPointsPerSec = Math.max(0.1, parseFloat(document.getElementById('hs-koth-pps').value) || 1);
-  const kothTeamBonusPerMember = Math.max(0, parseFloat(document.getElementById('hs-koth-bonus').value) || 0);
+  const kothPointsPerSec = Math.max(1, roundPts(document.getElementById('hs-koth-pps').value || 1));
+  const kothTeamBonusPerMember = Math.max(0, roundPts(document.getElementById('hs-koth-bonus').value ?? 1));
+
+  const ctfEnabled = Boolean(document.getElementById('hs-ctf-enabled').checked);
+  const ctfCapturePoints = Math.max(0, roundPts(document.getElementById('hs-ctf-points').value ?? 50));
+
   const description = document.getElementById('hs-description').value.trim();
-  const typedUrl = document.getElementById('hs-image-url').value.trim();
-  const imageUrl = typedUrl || tempHotspotImageDataUrl || '';
+  const typedUrl = document.getElementById('hs-media-url').value.trim();
+  const imageUrl = typedUrl || tempHotspotMediaDataUrl || '';
   const color = document.getElementById('hs-color').value || '#10b981';
   const order = parseInt(document.getElementById('hs-order').value, 10) || 1;
   const radius = Math.max(5, parseInt(document.getElementById('hs-radius-input').value, 10) || 30);
@@ -1801,7 +2351,9 @@ window.saveEditedHotspot = function() {
   if (!name) return;
 
   const patch = {
-    name, visibility, kothEnabled, kothPointsPerSec, kothTeamBonusPerMember,
+    name, visibility,
+    kothEnabled, kothPointsPerSec, kothTeamBonusPerMember,
+    ctfEnabled, ctfCapturePoints,
     description, imageUrl, color, order, radius, code
   };
   if (!Number.isNaN(lat) && !Number.isNaN(lng)) {
@@ -2240,7 +2792,9 @@ window.closeModal = function(id) {
   document.getElementById(id).style.display = 'none';
   if (id === 'edit-hotspot-modal') {
     editingHotspotId = null;
-    tempHotspotImageDataUrl = '';
+    tempHotspotMediaDataUrl = '';
+    const previewContainer = document.getElementById('hs-media-preview-container');
+    if (previewContainer) previewContainer.innerHTML = '';
   }
 };
 
