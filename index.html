@@ -1,3 +1,44 @@
+<script>
+  window.openAdminLogin = window.openAdminLogin || function () {
+    var inp = document.getElementById('admin-pass-input');
+    var modal = document.getElementById('admin-login-modal');
+    if (inp) inp.value = '';
+    if (modal) modal.style.display = 'flex';
+  };
+  window.verifyAdmin = window.verifyAdmin || function () {
+    var inp = document.getElementById('admin-pass-input');
+    if (!inp) return;
+    if (inp.value === 'JD') {
+      var m = document.getElementById('admin-login-modal');
+      var s = document.getElementById('start-screen');
+      var b = document.getElementById('secret-admin-btn');
+      var a = document.getElementById('admin-hud');
+      if (m) m.style.display = 'none';
+      if (s) s.style.display = 'none';
+      if (b) b.style.display = 'none';
+      if (a) a.style.display = 'block';
+    } else {
+      alert('Błędne hasło administratora!');
+    }
+  };
+  window.enterGame = window.enterGame || function () {
+    var nameInput = document.getElementById('player-name-input');
+    var name = nameInput ? nameInput.value.trim() : '';
+    if (!name) {
+      alert('Wpisz nazwę swojej drużyny!');
+      return;
+    }
+    var s = document.getElementById('start-screen');
+    var b = document.getElementById('secret-admin-btn');
+    var p = document.getElementById('player-hud');
+    var g = document.getElementById('gmaps-locate-btn');
+    if (s) s.style.display = 'none';
+    if (b) b.style.display = 'none';
+    if (p) p.style.display = 'block';
+    if (g) g.style.display = 'flex';
+  };
+</script>
+
 <!DOCTYPE html>
 <html lang="pl">
 <head>
