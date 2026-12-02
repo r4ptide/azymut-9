@@ -1,0 +1,22 @@
+{
+  "rules": {
+    "hotspots": {
+      ".read": true,
+      ".write": true
+    },
+    "visibilityMode": {
+      ".read": true,
+      ".write": true
+    },
+    "players": {
+      ".read": true,
+      "$teamId": {
+        ".write": "newData.exists() && newData.child('id').val() === $teamId && newData.child('lat').isNumber() && newData.child('lng').isNumber()"
+      }
+    },
+    "visible_players": {
+      ".read": true,
+      ".write": true
+    }
+  }
+}
