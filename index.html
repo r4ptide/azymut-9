@@ -1,22 +1,148 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getDatabase } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Podchody GPS – Gra Terenowa</title>
 
-export const firebaseConfig = {
-  apiKey: "AIzaSyBieGKcY4eNlHkurEIoHPLPgA-6IS_68yA",
-  authDomain: "azymut-9.firebaseapp.com",
-  databaseURL: "https://azymut-9-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId: "azymut-9",
-  storageBucket: "azymut-9.firebasestorage.app",
-  messagingSenderId: "251129226900",
-  appId: "1:251129226900:web:123963732edf2617e33681",
-  measurementId: "G-9FJ4PNDD05"
-};
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
 
-// Hasło organizatora (dokładnie "JD")
-export const ADMIN_PASSWORD = "JD";
+  <div id="start-screen">
+    <h1>🧭 PODCHODY GPS</h1>
+    <p>Wpisz nazwę swojej drużyny, włącz lokalizację i wyrusz w teren.</p>
+    <div class="input-group">
+      <input type="text" id="player-name-input" placeholder="Np. Patrol Orły / Drużyna Alfa" maxlength="30" />
+    </div>
+    <button class="btn-primary" onclick="enterGame()">WEJDŹ DO GRY</button>
+  </div>
 
-// Domyślny tryb widoczności drużyn: 'team' (Drużynowy) | 'all' (Wszyscy) | 'hidden' (Ukryty)
-export const DEFAULT_VISIBILITY_MODE = "team";
+  <button id="secret-admin-btn" title="Panel organizatora" onclick="openAdminLogin()">🔒</button>
 
-const app = initializeApp(firebaseConfig);
-export const db = getDatabase(app);
+  <div id="map"></div>
+
+  <button id="gmaps-locate-btn" title="Wycentruj na mojej pozycji" aria-label="Wycentruj na mojej pozycji" onclick="handleLocateButtonClick()">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="7"></circle>
+      <circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none"></circle>
+      <line x1="12" y1="2" x2="12" y2="5"></line>
+      <line x1="12" y1="19" x2="12" y2="22"></line>
+      <line x1="2" y1="12" x2="5" y2="12"></line>
+      <line x1="19" y1="12" x2="22" y2="12"></line>
+    </svg>
+  </button>
+
+  <div id="player-hud">
+    <div class="hud-header">
+      <span class="badge" id="hud-stage">Punkt 1 / ?</span>
+      <span class="distance-box" id="hud-distance">Dystans: --</span>
+    </div>
+    <div class="gps-status-bar" id="gps-status">Status GPS: Oczekiwanie na zgodę na lokalizację</div>
+    <div class="clue-box" id="hud-clue">Oczekiwanie na pobranie trasy gry...</div>
+    <div class="hud-actions">
+      <button class="btn-small" onclick="handleLocateButtonClick()">📍 Moja pozycja</button>
+      <button class="btn-small" onclick="openCodeModal()">🔑 Wpisz kod awaryjny</button>
+    </div>
+  </div>
+
+  <div id="admin-hud">
+    <div class="admin-top">
+      <span class="admin-title">🛡️ PANEL ORGANIZATORA (ADMIN)</span>
+      <button class="btn-secondary" onclick="location.reload()">Wyloguj</button>
+    </div>
+    <div class="admin-stats" id="admin-stats">
+      Aktywne drużyny na mapie: 0 • Najedź lub dotknij znacznik, aby zobaczyć nazwę i czas aktualizacji.
+    </div>
+    <div class="admin-btns">
+      <div class="visibility-box">
+        <label for="visibility-mode-select">Widoczność drużyn:</label>
+        <select id="visibility-mode-select" onchange="changeVisibilityMode(this.value)">
+          <option value="team" selected>Drużynowy</option>
+          <option value="all">Wszyscy</option>
+          <option value="hidden">Ukryty</option>
+        </select>
+      </div>
+      <button class="btn-secondary" onclick="toggleHotspotList()">📋 Lista punktów (<span id="hs-count">0</span>)</button>
+      <button class="btn-danger" onclick="clearPlayers()">🧹 Wyczyść graczy</button>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="admin-login-modal">
+    <div class="modal-card">
+      <h3>Logowanie Administratora</h3>
+      <label>Hasło organizatora:</label>
+      <input type="password" id="admin-pass-input" placeholder="Wpisz hasło..." />
+      <div class="modal-footer">
+        <button class="btn-small" onclick="closeModal('admin-login-modal')">Anuluj</button>
+        <button class="btn-primary" style="padding:10px;" onclick="verifyAdmin()">Zaloguj</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="edit-hotspot-modal">
+    <div class="modal-card">
+      <h3 id="edit-hs-title">Edycja Hotspotu</h3>
+      <p id="edit-hs-coords" style="font-size:0.8rem; color:#9ca3af;"></p>
+
+      <label>Numer punktu (kolejność: 1, 2, 3...):</label>
+      <input type="number" id="hs-order" min="1" value="1" />
+
+      <div class="range-header">
+        <label style="margin:0;">Wielkość koła hotspotu:</label>
+        <span class="range-value" id="hs-radius-label">25 m</span>
+      </div>
+      <input type="range" id="hs-radius" min="10" max="200" step="5" value="25" oninput="previewRadiusChange()" />
+
+      <label>Wskazówka / Zagadka prowadząca do tego punktu:</label>
+      <textarea id="hs-hint" rows="2" placeholder="Np. Idź w stronę starej wieży ciśnień..."></textarea>
+
+      <label>Treść wyświetlana po wejściu w hotspot:</label>
+      <textarea id="hs-reward" rows="3" placeholder="Np. Punkt zaliczony! Kolejna wskazówka..."></textarea>
+
+      <label>Hasło / kod awaryjny (gdy GPS nie zaliczy wejścia):</label>
+      <div class="code-row">
+        <input type="text" id="hs-code" placeholder="Np. X7K9M2" style="text-transform:uppercase;" />
+        <button type="button" class="btn-gen" onclick="generatePasswordForHotspot()">🎲 Generuj hasło</button>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn-small" onclick="closeModal('edit-hotspot-modal')">Zamknij</button>
+        <button class="btn-primary" style="padding:10px;" onclick="saveEditedHotspot()">Zapisz hotspot</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="unlock-modal">
+    <div class="modal-card">
+      <h3 id="unlock-title">🎉 Dotarłeś do celu!</h3>
+      <p id="unlock-message" style="line-height:1.5; margin: 12px 0; color:#f3f4f6;"></p>
+      <button class="btn-primary" onclick="closeModal('unlock-modal')">Kontynuuj grę</button>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="code-modal">
+    <div class="modal-card">
+      <h3>Hasło / Kod awaryjny</h3>
+      <p style="font-size:0.85rem; color:#9ca3af;">Jeśli GPS nie zaliczył wejścia do hotspotu, wpisz kod otrzymany od organizatora:</p>
+      <input type="text" id="manual-code-input" placeholder="Wpisz kod..." style="margin-top:10px; text-transform:uppercase;" />
+      <div class="modal-footer">
+        <button class="btn-small" onclick="closeModal('code-modal')">Anuluj</button>
+        <button class="btn-primary" style="padding:10px;" onclick="checkManualCode()">Zatwierdź</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="list-modal">
+    <div class="modal-card">
+      <h3>Zarządzanie hotspotami</h3>
+      <div id="hotspots-list-container" style="margin: 12px 0;"></div>
+      <button class="btn-small" style="width:100%;" onclick="closeModal('list-modal')">Zamknij</button>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
