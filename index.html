@@ -115,10 +115,9 @@
       </div>
 
       <div class="admin-grid-btns">
-        <button type="button" class="btn-accent" onclick="openAddHotspotModal()">+ Hot Spot</button>
-        <button type="button" class="btn-secondary" onclick="toggleHotspotList()">Lista punktów</button>
-        <button type="button" class="btn-secondary" onclick="createNewTeamByAdmin()">+ Drużyna</button>
-        <button type="button" class="btn-danger" onclick="clearPlayers()">Wyloguj wszystkich</button>
+        <button type="button" class="btn-accent" onclick="startPickingHotspotOnMap()">+ Twórz Hot Spot</button>
+        <button type="button" class="btn-secondary" onclick="openManageHotspotsModal()">Zarządzaj punktami</button>
+        <button type="button" class="btn-secondary" style="grid-column: 1 / -1;" onclick="createNewTeamByAdmin()">+ Utwórz drużynę</button>
       </div>
 
       <div class="announcement-sender">
@@ -155,6 +154,7 @@
         <span>Uczestnicy i drużyny (<span id="side-teams-count">0 | 0</span>)</span>
       </div>
       <div class="admin-header-controls">
+        <button type="button" class="btn-danger btn-xs" onclick="clearPlayers()" title="Wyloguj wszystkich graczy">Wyloguj graczy</button>
         <button id="participants-collapse-btn" type="button" class="btn-icon" onclick="toggleParticipantsPanelCollapse()" title="Zwiń / rozwiń">▾</button>
       </div>
     </div>
@@ -239,19 +239,16 @@
     </div>
   </div>
 
-  <div id="add-hotspot-modal" class="modal-overlay">
+  <!-- MODAL ZARZĄDZANIA HOT SPOTAMI (LISTA + MASOWE USUWANIE) -->
+  <div id="manage-hotspots-modal" class="modal-overlay">
     <div class="modal-card modal-wide">
       <h3>Zarządzanie Hot Spotami</h3>
-      <p style="font-size:0.86rem; color:#cbd5e1; margin-bottom:12px;">
-        Kliknij przycisk poniżej i wskaż punkt na mapie, aby utworzyć nowy Hot Spot, lub zaznacz punkty do usunięcia.
-      </p>
-      <button type="button" class="btn-accent" style="width:100%; margin-bottom:14px;" onclick="startPickingHotspotOnMap()">
-        Wskaż miejsce na mapie
-      </button>
+
+      <div id="hotspots-list-container" style="margin-bottom:14px;"></div>
 
       <div class="bulk-delete-box">
         <div class="bulk-delete-header">
-          <span>Zaznaczone: <b id="selected-hs-delete-count">0</b></span>
+          <span>Zaznaczone do usunięcia: <b id="selected-hs-delete-count">0</b></span>
           <label class="select-all-label">
             <input type="checkbox" id="select-all-hs-checkbox" onchange="toggleSelectAllHotspotsForDelete(this.checked)" />
             Zaznacz wszystkie
@@ -259,12 +256,12 @@
         </div>
         <div id="bulk-delete-hotspots-list" class="bulk-delete-list"></div>
         <button type="button" class="btn-danger" style="width:100%; margin-top:10px;" onclick="deleteSelectedHotspotsFromCreator()">
-          Usuń zaznaczone
+          Usuń zaznaczone punkty
         </button>
       </div>
 
       <div class="modal-footer">
-        <button type="button" class="btn-secondary" onclick="closeModal('add-hotspot-modal')">Zamknij</button>
+        <button type="button" class="btn-secondary" onclick="closeModal('manage-hotspots-modal')">Zamknij</button>
       </div>
     </div>
   </div>
@@ -294,11 +291,11 @@
       <div class="koth-box">
         <label class="koth-toggle-row">
           <input type="checkbox" id="hs-koth-enabled" onchange="toggleKothOptionsUI()" />
-          <span>Tryb <strong>King of the Hill</strong> (punkty za czas w strefie)</span>
+          <span>Tryb <strong>King of the Hill</strong> (punkty dla każdego w strefie + mnożnik za drużynę)</span>
         </label>
         <div id="hs-koth-settings" class="row-2col" style="margin-top:10px; display:none;">
           <div>
-            <label for="hs-koth-pps">Punkty / sek.</label>
+            <label for="hs-koth-pps">Punkty / sek. (baza)</label>
             <input type="number" id="hs-koth-pps" min="0.1" step="0.1" value="1" />
           </div>
           <div>
@@ -356,16 +353,6 @@
       <div class="modal-footer">
         <button type="button" class="btn-primary" onclick="saveEditedHotspot()">Zapisz</button>
         <button type="button" class="btn-secondary" onclick="closeModal('edit-hotspot-modal')">Zamknij</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="list-modal" class="modal-overlay">
-    <div class="modal-card modal-wide">
-      <h3>Lista Hot Spotów</h3>
-      <div id="hotspots-list-container"></div>
-      <div class="modal-footer">
-        <button type="button" class="btn-secondary" onclick="closeModal('list-modal')">Zamknij</button>
       </div>
     </div>
   </div>
