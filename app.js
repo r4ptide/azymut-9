@@ -446,6 +446,7 @@ onValue(ref(db, 'hotspots'), (snapshot) => {
     if (!activeIds.has(id)) selectedHotspotIdsForDelete.delete(id);
   });
   renderBulkDeleteHotspotsList();
+  renderHotspotsListContainer();
 
   if (isAdmin) {
     renderAdminHotspots();
@@ -471,6 +472,7 @@ function refreshMyScoreBadge() {
   if (badge) badge.textContent = formatPts(getMyPointsValue());
 }
 
+// KOTH: KAŻDY W STREFIE ZDOBYWA PUNKTY, A DRUŻYNY MAJĄ MNOŻNIK ZA LICZBĘ OSÓB Z TEJ SAMEJ DRUŻYNY W STREFIE
 function startKothScoringLoop() {
   if (kothTickTimer) clearInterval(kothTickTimer);
   lastKothTickAt = Date.now();
@@ -482,27 +484,32 @@ function startKothScoringLoop() {
     if (isAdmin || !playerName || currentLat === null || currentLng === null || elapsedSec <= 0) return;
 
     let earnedThisTick = 0;
+    let activeKothName = '';
+
     hotspots.forEach(hs => {
       if (!hs.kothEnabled || Number.isNaN(hs.lat) || Number.isNaN(hs.lng)) return;
       const dist = getDistanceMeters(currentLat, currentLng, hs.lat, hs.lng);
       if (dist > hs.radius) return;
 
-      let teammatesInZone = 1;
+      activeKothName = hs.name;
+
+      // Jeśli gracz jest w drużynie, liczymy ilu graczy z TEJ SAMEJ drużyny stoi w tym Hot Spocie
+      let multiplier = 1;
       if (currentSquadId) {
-        let countInTeam = 0;
+        let teammatesInZone = 1;
         Object.keys(latestPlayersSnapshot || {}).forEach(pId => {
+          if (pId === playerId) return;
           const p = latestPlayersSnapshot[pId];
           if (!isValidTeamRecord(p)) return;
           if (p.squadId === currentSquadId) {
             const pDist = getDistanceMeters(p.lat, p.lng, hs.lat, hs.lng);
-            if (pDist <= hs.radius) countInTeam += 1;
+            if (pDist <= hs.radius) teammatesInZone += 1;
           }
         });
-        teammatesInZone = Math.max(1, countInTeam);
+        const extraTeammates = Math.max(0, teammatesInZone - 1);
+        multiplier = 1 + extraTeammates * hs.kothTeamBonusPerMember;
       }
 
-      const extraMembers = Math.max(0, teammatesInZone - 1);
-      const multiplier = 1 + extraMembers * hs.kothTeamBonusPerMember;
       earnedThisTick += elapsedSec * hs.kothPointsPerSec * multiplier;
     });
 
@@ -515,10 +522,25 @@ function startKothScoringLoop() {
         squadName: currentSquadName || 'Solo',
         squadColor: currentSquadId ? currentSquadColor : '#94a3b8',
         points: nextPoints,
+        lastZone: activeKothName,
         updatedAt: now
       }).catch(() => {});
     }
   }, 1000);
+}
+
+function rankMedalClass(idx) {
+  if (idx === 0) return 'rank-1';
+  if (idx === 1) return 'rank-2';
+  if (idx === 2) return 'rank-3';
+  return '';
+}
+
+function rankLabel(idx) {
+  if (idx === 0) return '🥇';
+  if (idx === 1) return '🥈';
+  if (idx === 2) return '🥉';
+  return `#${idx + 1}`;
 }
 
 function buildLeaderboardHtml(targetElId) {
@@ -527,7 +549,7 @@ function buildLeaderboardHtml(targetElId) {
 
   const entries = Object.values(latestScoresSnapshot || {}).filter(x => x && x.name);
   if (entries.length === 0) {
-    el.innerHTML = '<div style="font-size:0.78rem; color:#94a3b8;">Brak punktów.</div>';
+    el.innerHTML = '<div style="font-size:0.78rem; color:#94a3b8;">Brak punktów w rankingu KOTH.</div>';
     return;
   }
 
@@ -547,9 +569,9 @@ function buildLeaderboardHtml(targetElId) {
   let html = '<div class="lb-section-title">Drużyny / Solo</div>';
   sortedTeams.forEach((t, idx) => {
     html += `
-      <div class="lb-row" style="border-left:3px solid ${escapeHtml(t.color)};">
+      <div class="lb-row ${rankMedalClass(idx)}" style="border-left:4px solid ${escapeHtml(t.color)};">
         <div style="display:flex; align-items:center; gap:6px; min-width:0;">
-          <span class="lb-rank">#${idx + 1}</span>
+          <span class="lb-rank">${rankLabel(idx)}</span>
           <span class="lb-name">${escapeHtml(t.name)}</span>
         </div>
         <span class="lb-pts">${formatPts(t.points)}</span>
@@ -560,9 +582,9 @@ function buildLeaderboardHtml(targetElId) {
   html += '<div class="lb-section-title">Gracze</div>';
   sortedPlayers.forEach((p, idx) => {
     html += `
-      <div class="lb-row">
+      <div class="lb-row ${rankMedalClass(idx)}">
         <div style="display:flex; align-items:center; gap:6px; min-width:0;">
-          <span class="lb-rank">#${idx + 1}</span>
+          <span class="lb-rank">${rankLabel(idx)}</span>
           <span class="lb-name">${escapeHtml(p.name)}</span>
         </div>
         <span class="lb-pts">${formatPts(p.points)}</span>
@@ -1498,11 +1520,45 @@ function renderAdminHotspots() {
   });
 }
 
-window.openAddHotspotModal = function() {
+window.openManageHotspotsModal = function() {
   if (!isAdmin) return;
+  renderHotspotsListContainer();
   renderBulkDeleteHotspotsList();
-  document.getElementById('add-hotspot-modal').style.display = 'flex';
+  document.getElementById('manage-hotspots-modal').style.display = 'flex';
 };
+
+function renderHotspotsListContainer() {
+  const container = document.getElementById('hotspots-list-container');
+  if (!container) return;
+  container.innerHTML = '';
+
+  if (hotspots.length === 0) {
+    container.innerHTML = '<p style="color:#94a3b8; font-size:0.84rem;">Brak Hot Spotów.</p>';
+    return;
+  }
+
+  hotspots.forEach(hs => {
+    const visLabel = hs.visibility === 'all' ? 'Wszyscy' : 'W środku';
+    const kothTag = hs.kothEnabled ? ` • KOTH (${hs.kothPointsPerSec}/s, +${hs.kothTeamBonusPerMember}/os)` : '';
+    const div = document.createElement('div');
+    div.style = 'background:#0f172a; border:1px solid #334155; padding:10px 12px; border-radius:12px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;';
+    div.innerHTML = `
+      <div style="font-size:0.86rem; flex:1; min-width:180px;">
+        <div style="display:flex; align-items:center; gap:6px;">
+          <span style="display:inline-block; width:12px; height:12px; border-radius:50%; background:${hs.color};"></span>
+          <strong>#${hs.order} ${escapeHtml(hs.name)}</strong>
+        </div>
+        <span style="color:#94a3b8; font-size:0.78rem;">Promień: <b>${hs.radius} m</b> • ${visLabel}${kothTag} • Kod: <b>${escapeHtml(hs.code || '-')}</b></span>
+      </div>
+      <div style="display:flex; gap:6px;">
+        <button type="button" class="btn-secondary btn-xs" onclick="focusHotspotOnMap('${hs.id}')">Pokaż</button>
+        <button type="button" class="btn-secondary btn-xs" onclick="closeModal('manage-hotspots-modal'); openHotspotEditor('${hs.id}')">Edytuj</button>
+        <button type="button" class="btn-danger btn-xs" onclick="deleteHotspot('${hs.id}')">Usuń</button>
+      </div>
+    `;
+    container.appendChild(div);
+  });
+}
 
 function renderBulkDeleteHotspotsList() {
   const listEl = document.getElementById('bulk-delete-hotspots-list');
@@ -1568,7 +1624,6 @@ window.deleteSelectedHotspotsFromCreator = function() {
 
 window.startPickingHotspotOnMap = function() {
   if (!isAdmin) return;
-  closeModal('add-hotspot-modal');
   if (!map) initMap();
   if (!map) return;
 
@@ -1759,48 +1814,15 @@ window.saveEditedHotspot = function() {
     .catch(() => {});
 };
 
-window.toggleHotspotList = function() {
-  const container = document.getElementById('hotspots-list-container');
-  container.innerHTML = '';
-
-  if (hotspots.length === 0) {
-    container.innerHTML = '<p style="color:#94a3b8;">Brak Hot Spotów.</p>';
-  } else {
-    hotspots.forEach(hs => {
-      const visLabel = hs.visibility === 'all' ? 'Wszyscy' : 'W środku';
-      const kothTag = hs.kothEnabled ? ` • KOTH (${hs.kothPointsPerSec}/s, +${hs.kothTeamBonusPerMember}/os)` : '';
-      const div = document.createElement('div');
-      div.style = 'background:#0f172a; border:1px solid #334155; padding:10px 12px; border-radius:12px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;';
-      div.innerHTML = `
-        <div style="font-size:0.88rem; flex:1; min-width:180px;">
-          <div style="display:flex; align-items:center; gap:6px;">
-            <span style="display:inline-block; width:12px; height:12px; border-radius:50%; background:${hs.color};"></span>
-            <strong>#${hs.order} ${escapeHtml(hs.name)}</strong>
-          </div>
-          <span style="color:#94a3b8; font-size:0.8rem;">Promień: <b>${hs.radius} m</b> • ${visLabel}${kothTag} • Kod: <b>${escapeHtml(hs.code || '-')}</b></span>
-        </div>
-        <div style="display:flex; gap:6px;">
-          <button type="button" class="btn-secondary btn-xs" onclick="focusHotspotOnMap('${hs.id}')">Pokaż</button>
-          <button type="button" class="btn-secondary btn-xs" onclick="closeModal('list-modal'); openHotspotEditor('${hs.id}')">Edytuj</button>
-          <button type="button" class="btn-danger btn-xs" onclick="deleteHotspot('${hs.id}')">Usuń</button>
-        </div>
-      `;
-      container.appendChild(div);
-    });
-  }
-  document.getElementById('list-modal').style.display = 'flex';
-};
-
 window.focusHotspotOnMap = function(id) {
   const hs = hotspots.find(item => item.id === id);
   if (!hs || !map) return;
-  closeModal('list-modal');
+  closeModal('manage-hotspots-modal');
   map.setView([hs.lat, hs.lng], 16, { animate: true });
 };
 
 window.deleteHotspot = function(id) {
   remove(ref(db, 'hotspots/' + id));
-  closeModal('list-modal');
 };
 
 function formatLastUpdate(lastSeen) {
@@ -2139,9 +2161,9 @@ function renderSideParticipantsList(validIds, players, allSquads) {
         <div class="participant-main-info">
           <span class="participant-drag-handle">⋮⋮</span>
           <img src="${p.avatarUrl || DEFAULT_AVATARS[0].src}" alt="Ikona" style="width:28px; height:28px; border-radius:50%; object-fit:cover; border:2px solid ${escapeHtml(group.color)}; flex-shrink:0;" />
-          <div style="min-width:0; flex:1;">
-            <div style="font-size:0.82rem; font-weight:700; color:#f8fafc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(pName)}</div>
-            <div style="font-size:0.7rem; color:${isFresh ? '#6ee7b7' : '#fcd34d'}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${isFresh ? 'Online' : 'Brak GPS'} • ${lastUpdateText}</div>
+          <div class="participant-meta-col">
+            <div class="participant-name-line">${escapeHtml(pName)}</div>
+            <div class="participant-status-line" style="color:${isFresh ? '#6ee7b7' : '#fcd34d'};">${isFresh ? 'Online' : 'Brak GPS'} • ${lastUpdateText}</div>
           </div>
         </div>
         <div class="participant-actions-group">
