@@ -12,11 +12,8 @@ export const firebaseConfig = {
   measurementId: "G-9FJ4PNDD05"
 };
 
-// Hasło organizatora (dokładnie "JD")
 export const ADMIN_PASSWORD = "JD";
-
-// Domyślny tryb widoczności drużyn: 'team' (Drużynowy) | 'all' (Wszyscy) | 'hidden' (Ukryty)
 export const DEFAULT_VISIBILITY_MODE = "team";
 
-const app = initializeApp(firebaseConfig);
+export const app = initializeApp(firebaseConfig);
 export const db = getDatabase(app);
