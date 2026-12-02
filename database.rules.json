@@ -2,27 +2,52 @@
   "rules": {
     "hotspots": {
       ".read": true,
-      ".write": true
-    },
-    "visibilityMode": {
-      ".read": true,
-      ".write": true
-    },
-    "announcement": {
-      ".read": true,
-      ".write": true
+      ".write": true,
+      ".indexOn": ["order"],
+      "$hotspotId": {
+        ".validate": "newData.hasChildren(['name', 'lat', 'lng', 'radius']) && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 120 && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lng').isNumber() && newData.child('lng').val() >= -180 && newData.child('lng').val() <= 180 && newData.child('radius').isNumber() && newData.child('radius').val() >= 5 && newData.child('radius').val() <= 10000"
+      }
     },
     "teams": {
       ".read": true,
-      ".write": true
+      ".write": true,
+      ".indexOn": ["code"],
+      "$teamId": {
+        ".validate": "newData.hasChildren(['name']) && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 60"
+      }
     },
     "players": {
       ".read": true,
-      ".write": true
+      ".write": true,
+      ".indexOn": ["squadId", "lastSeen"],
+      "$playerId": {
+        ".validate": "newData.hasChildren(['name', 'lat', 'lng', 'lastSeen']) && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 40 && newData.child('lat').isNumber() && newData.child('lng').isNumber() && newData.child('lastSeen').isNumber()"
+      }
     },
     "visible_players": {
       ".read": true,
-      ".write": true
+      ".write": true,
+      "$playerId": {
+        ".validate": "newData.hasChildren(['lat', 'lng', 'lastSeen']) && newData.child('lat').isNumber() && newData.child('lng').isNumber() && newData.child('lastSeen').isNumber()"
+      }
+    },
+    "scores": {
+      ".read": true,
+      ".write": true,
+      ".indexOn": ["points", "squadId"],
+      "$playerId": {
+        ".validate": "newData.hasChildren(['points']) && newData.child('points').isNumber() && newData.child('points').val() >= 0 && newData.child('points').val() <= 100000000"
+      }
+    },
+    "announcement": {
+      ".read": true,
+      ".write": true,
+      ".validate": "newData.child('text').isString() && newData.child('text').val().length <= 300"
+    },
+    "visibilityMode": {
+      ".read": true,
+      ".write": true,
+      ".validate": "newData.isString() && (newData.val() === 'team' || newData.val() === 'all' || newData.val() === 'hidden')"
     }
   }
 }
