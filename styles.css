@@ -147,7 +147,21 @@ input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; margi
 
 #map { height: 100%; width: 100%; z-index: 1; }
 
-/* POWIADOMIENIE HOT SPOTU NA DOLE EKRANU */
+/* WIADOMOŚĆ DO WSZYSTKICH GRACZY (BANER) */
+#announcement-banner {
+  display: none; position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+  width: calc(100% - 24px); max-width: 560px; z-index: 1500;
+  background: rgba(30, 58, 138, 0.96); border: 1px solid #60a5fa; border-radius: 15px;
+  padding: 12px 14px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+  align-items: center; justify-content: space-between; gap: 10px;
+}
+.announcement-tag {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 0.74rem; font-weight: 800;
+  color: #bfdbfe; text-transform: uppercase; margin-bottom: 3px;
+}
+.announcement-body p { font-size: 0.92rem; color: #ffffff; font-weight: 600; line-height: 1.38; }
+
+/* POWIADOMIENIE HOT SPOTU */
 #hotspot-toast {
   display: none; position: fixed; left: 12px; right: 12px; bottom: 176px; z-index: 1150;
   max-width: 540px; margin: 0 auto;
@@ -184,7 +198,10 @@ input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; margi
 .hud-team-wrap { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .hud-team-avatar { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; border: 1.5px solid #34d399; }
 .badge { background: #065f46; color: #6ee7b7; padding: 4px 10px; border-radius: 20px; font-size: 0.82rem; font-weight: bold; }
-.team-pill { background: rgba(59, 130, 246, 0.2); border: 1px solid rgba(96, 165, 250, 0.45); color: #bfdbfe; padding: 3px 9px; border-radius: 20px; font-size: 0.76rem; font-weight: 700; }
+.team-pill {
+  background: rgba(59, 130, 246, 0.2); border: 1px solid rgba(96, 165, 250, 0.55);
+  color: #f8fafc; padding: 3px 9px; border-radius: 20px; font-size: 0.76rem; font-weight: 700;
+}
 .distance-box { font-size: 0.88rem; font-weight: 700; color: #fbbf24; }
 .gps-status-bar { font-size: 0.8rem; color: #93c5fd; margin-bottom: 5px; font-weight: 600; }
 .gps-status-bar.error { color: #fca5a5; }
@@ -210,7 +227,7 @@ input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; margi
 
 /* SWOBODNIE PRZESUWANE OKNO UCZESTNIKÓW I DRUŻYN */
 #admin-participants-panel {
-  display: none; position: fixed; top: 14px; right: 14px; width: 365px;
+  display: none; position: fixed; top: 14px; right: 14px; width: 375px;
   max-width: calc(100vw - 24px); max-height: calc(100vh - 28px); z-index: 1210;
   background: rgba(15, 23, 42, 0.97); backdrop-filter: blur(12px);
   border: 1px solid rgba(96, 165, 250, 0.55); border-radius: 16px;
@@ -248,33 +265,51 @@ input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; margi
 .visibility-box select { width: auto; min-width: 140px; padding: 6px 9px; font-size: 0.82rem; }
 
 .admin-grid-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.announcement-sender { margin-top: 12px; padding-top: 10px; border-top: 1px solid #334155; }
+.announcement-sender label { display: block; font-size: 0.78rem; color: #cbd5e1; font-weight: 700; margin-bottom: 6px; }
+.announcement-row { display: flex; gap: 6px; }
 
-/* STREFY DRUŻYN DO PRZECIĄGANIA (CLICK & DRAG) */
+/* STREFY DRUŻYN DO PRZECIĄGANIA (CLICK & DRAG) + KOLOR DRUŻYNY */
 .team-dropzone-card {
-  background: rgba(2, 6, 23, 0.72); border: 1px dashed #475569; border-radius: 12px;
-  padding: 9px 10px; margin-bottom: 10px; transition: border-color 0.14s ease, background 0.14s ease;
+  background: rgba(2, 6, 23, 0.75); border: 1px solid #334155; border-left: 4px solid #3b82f6;
+  border-radius: 12px; padding: 9px 10px; margin-bottom: 10px;
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.14s ease;
 }
 .team-dropzone-card.drag-over {
-  border: 2px dashed #34d399; background: rgba(16, 185, 129, 0.14);
+  border: 2px dashed #34d399; background: rgba(16, 185, 129, 0.16); transform: scale(1.01);
 }
 .team-group-header {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
   padding-bottom: 6px; margin-bottom: 8px; border-bottom: 1px solid #1e293b;
 }
-.team-group-title { font-size: 0.84rem; font-weight: 800; color: #93c5fd; }
+.team-group-title-wrap { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.team-color-dot { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #ffffff; flex-shrink: 0; }
+.team-group-title { font-size: 0.84rem; font-weight: 800; color: #f8fafc; }
 .team-code-chip {
   font-family: monospace; font-size: 0.72rem; font-weight: 800;
   color: #6ee7b7; background: rgba(16, 185, 129, 0.14); padding: 2px 6px; border-radius: 6px;
+}
+.team-header-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.team-color-picker {
+  width: 26px; height: 26px; padding: 0; border: 1.5px solid #475569; border-radius: 7px;
+  background: transparent; cursor: pointer;
 }
 .team-group-count { font-size: 0.74rem; color: #94a3b8; font-weight: 700; }
 
 .participant-drag-card {
   background: #0f172a; border: 1px solid #334155; border-radius: 10px;
-  padding: 7px 9px; margin-bottom: 7px; cursor: grab; user-select: none;
+  padding: 7px 9px; margin-bottom: 7px; user-select: none;
 }
 .participant-drag-card:last-child { margin-bottom: 0; }
-.participant-drag-card:active { cursor: grabbing; }
 .participant-drag-card.dragging { opacity: 0.45; border-color: #34d399; }
+.participant-top-row { display: flex; align-items: center; gap: 8px; }
+.participant-drag-handle {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 32px; border-radius: 8px;
+  background: #1e293b; border: 1px solid #475569; color: #cbd5e1;
+  font-size: 0.9rem; font-weight: 900; cursor: grab; touch-action: none; flex-shrink: 0;
+}
+.participant-drag-handle:active { cursor: grabbing; border-color: #34d399; color: #34d399; }
 .participant-controls-row {
   display: flex; align-items: center; justify-content: flex-end; gap: 5px; margin-top: 6px;
 }
@@ -352,7 +387,7 @@ input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; margi
   border: 1px solid #334155; background: #0b1120;
 }
 
-/* ETYKIETA Z NAZWĄ HOT SPOTU NA MAPIE ADMINA */
+/* ETYKIETA Z NAZWĄ HOT SPOTU NA MAPIE */
 .hotspot-name-label {
   display: inline-block; padding: 5px 11px; border-radius: 999px;
   border: 2px solid #ffffff; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.72);
