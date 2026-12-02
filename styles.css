@@ -161,12 +161,12 @@ input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; margi
 }
 .announcement-body p { font-size: 0.92rem; color: #ffffff; font-weight: 600; line-height: 1.38; }
 
-/* POWIADOMIENIE HOT SPOTU */
+/* POWIADOMIENIE HOT SPOTU - WYSOKO NAD PANELEM GRACZA */
 #hotspot-toast {
-  display: none; position: fixed; left: 12px; right: 12px; bottom: 176px; z-index: 1150;
+  display: none; position: fixed; left: 12px; right: 12px; bottom: 205px; z-index: 1150;
   max-width: 540px; margin: 0 auto;
-  background: rgba(15, 23, 42, 0.97); border: 1px solid #10b981; border-radius: 16px;
-  padding: 12px 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+  background: rgba(15, 23, 42, 0.98); border: 1px solid #10b981; border-radius: 16px;
+  padding: 12px 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7);
   align-items: center; justify-content: space-between; gap: 10px;
 }
 .toast-badge {
@@ -185,6 +185,7 @@ input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; margi
 .toast-close {
   background: #1e293b; color: #cbd5e1; border: 1px solid #334155; border-radius: 10px;
   width: 34px; height: 34px; cursor: pointer; font-weight: 700; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
 }
 
 /* PANEL GRACZA */
@@ -227,7 +228,7 @@ input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; margi
 
 /* SWOBODNIE PRZESUWANE OKNO UCZESTNIKÓW I DRUŻYN */
 #admin-participants-panel {
-  display: none; position: fixed; top: 14px; right: 14px; width: 375px;
+  display: none; position: fixed; top: 14px; right: 14px; width: 380px;
   max-width: calc(100vw - 24px); max-height: calc(100vh - 28px); z-index: 1210;
   background: rgba(15, 23, 42, 0.97); backdrop-filter: blur(12px);
   border: 1px solid rgba(96, 165, 250, 0.55); border-radius: 16px;
@@ -235,7 +236,7 @@ input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; margi
   flex-direction: column;
 }
 #admin-participants-panel.collapsed #admin-participants-body { display: none; }
-#admin-participants-body { padding: 10px 12px; overflow-y: auto; max-height: 70vh; }
+#admin-participants-body { padding: 10px 12px; overflow-y: auto; max-height: 72vh; }
 
 .drag-hint-banner {
   font-size: 0.75rem; color: #93c5fd; background: rgba(59, 130, 246, 0.12);
@@ -269,9 +270,9 @@ input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; margi
 .announcement-sender label { display: block; font-size: 0.78rem; color: #cbd5e1; font-weight: 700; margin-bottom: 6px; }
 .announcement-row { display: flex; gap: 6px; }
 
-/* STREFY DRUŻYN DO PRZECIĄGANIA (CLICK & DRAG) + KOLOR DRUŻYNY */
+/* STREFY DRUŻYN DO PRZECIĄGANIA (CLICK & DRAG) + KOLOR + USUWANIE DRUŻYNY */
 .team-dropzone-card {
-  background: rgba(2, 6, 23, 0.75); border: 1px solid #334155; border-left: 4px solid #3b82f6;
+  background: rgba(2, 6, 23, 0.78); border: 1px solid #334155; border-left: 4px solid #3b82f6;
   border-radius: 12px; padding: 9px 10px; margin-bottom: 10px;
   transition: border-color 0.14s ease, background 0.14s ease, transform 0.14s ease;
 }
@@ -280,9 +281,9 @@ input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; margi
 }
 .team-group-header {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
-  padding-bottom: 6px; margin-bottom: 8px; border-bottom: 1px solid #1e293b;
+  padding-bottom: 7px; margin-bottom: 8px; border-bottom: 1px solid #1e293b;
 }
-.team-group-title-wrap { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.team-group-title-wrap { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
 .team-color-dot { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #ffffff; flex-shrink: 0; }
 .team-group-title { font-size: 0.84rem; font-weight: 800; color: #f8fafc; }
 .team-code-chip {
@@ -294,24 +295,33 @@ input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; margi
   width: 26px; height: 26px; padding: 0; border: 1.5px solid #475569; border-radius: 7px;
   background: transparent; cursor: pointer;
 }
-.team-group-count { font-size: 0.74rem; color: #94a3b8; font-weight: 700; }
+.team-group-count { font-size: 0.74rem; color: #94a3b8; font-weight: 700; white-space: nowrap; }
+.btn-delete-team-x {
+  width: 24px; height: 24px; border-radius: 7px; border: 1px solid rgba(248, 113, 113, 0.45);
+  background: rgba(153, 27, 27, 0.35); color: #fecaca; font-size: 0.78rem; font-weight: 900;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+}
+.btn-delete-team-x:hover { background: #991b1b; color: #ffffff; }
 
 .participant-drag-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
   background: #0f172a; border: 1px solid #334155; border-radius: 10px;
-  padding: 7px 9px; margin-bottom: 7px; user-select: none;
+  padding: 8px 9px; margin-bottom: 7px; user-select: none;
 }
 .participant-drag-card:last-child { margin-bottom: 0; }
 .participant-drag-card.dragging { opacity: 0.45; border-color: #34d399; }
-.participant-top-row { display: flex; align-items: center; gap: 8px; }
+.participant-main-info { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .participant-drag-handle {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 28px; height: 32px; border-radius: 8px;
+  width: 26px; height: 30px; border-radius: 8px;
   background: #1e293b; border: 1px solid #475569; color: #cbd5e1;
-  font-size: 0.9rem; font-weight: 900; cursor: grab; touch-action: none; flex-shrink: 0;
+  font-size: 0.88rem; font-weight: 900; cursor: grab; touch-action: none; flex-shrink: 0;
 }
 .participant-drag-handle:active { cursor: grabbing; border-color: #34d399; color: #34d399; }
-.participant-controls-row {
-  display: flex; align-items: center; justify-content: flex-end; gap: 5px; margin-top: 6px;
+.participant-actions-group { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+.empty-team-drop-hint {
+  font-size: 0.76rem; color: #94a3b8; background: rgba(15, 23, 42, 0.65);
+  border: 1px dashed #334155; border-radius: 8px; padding: 7px 8px; text-align: center;
 }
 
 /* SZYBKIE MASOWE USUWANIE W KREATORZE HOT SPOTÓW */
@@ -343,6 +353,7 @@ input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; margi
 .btn-gen { background: #2563eb; color: #fff; border: none; padding: 10px 12px; border-radius: 10px; cursor: pointer; font-size: 0.82rem; font-weight: 700; white-space: nowrap; }
 
 @media (max-width: 900px) {
+  #hotspot-toast { bottom: 235px; }
   #admin-hud { top: 10px; left: 10px; width: calc(100vw - 20px); }
   #admin-participants-panel { top: auto; bottom: 10px; right: 10px; width: calc(100vw - 20px); max-height: 38vh; }
   .hud-actions { grid-template-columns: repeat(2, 1fr); }
@@ -387,12 +398,17 @@ input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; margi
   border: 1px solid #334155; background: #0b1120;
 }
 
-/* ETYKIETA Z NAZWĄ HOT SPOTU NA MAPIE */
+/* WYŚRODKOWANA ETYKIETA Z NAZWĄ HOT SPOTU BEZ BIAŁEGO TŁA */
+.hotspot-center-label-wrap {
+  position: relative; width: 0; height: 0; overflow: visible;
+}
 .hotspot-name-label {
-  display: inline-block; padding: 5px 11px; border-radius: 999px;
+  position: absolute; left: 0; top: 0;
+  transform: translate(-50%, -50%);
+  display: inline-block; padding: 5px 12px; border-radius: 999px;
   border: 2px solid #ffffff; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.72);
   color: #ffffff; font-size: 0.78rem; font-weight: 800; white-space: nowrap;
-  cursor: pointer; transform: translate(-50%, -50%); user-select: none;
+  cursor: pointer; user-select: none; line-height: 1.2;
 }
 
 .team-map-avatar-pin {
