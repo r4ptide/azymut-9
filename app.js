@@ -54,7 +54,7 @@ let notifGranted = ('Notification' in window && Notification.permission === 'gra
 
 let hotspots = [];
 let playerHotspotCircles = {};
-let playerHotspotTooltips = {};
+let playerHotspotLabels = {};
 let selectedHotspotIdsForDelete = new Set();
 
 let currentLat = null, currentLng = null, currentAccuracy = null;
@@ -100,6 +100,15 @@ function escapeHtml(text) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function createCenteredHotspotLabelIcon(labelText, color, clickable = false) {
+  return L.divIcon({
+    className: '',
+    html: `<div class="hotspot-center-label-wrap"><div class="hotspot-name-label" style="background:${escapeHtml(color)}; cursor:${clickable ? 'pointer' : 'default'};">${escapeHtml(labelText)}</div></div>`,
+    iconSize: [0, 0],
+    iconAnchor: [0, 0]
+  });
 }
 
 function saveTeamSession() {
@@ -564,17 +573,30 @@ window.clearAnnouncement = function() {
   remove(ref(db, 'announcement')).catch(() => {});
 };
 
-// DRUŻYNY W FIREBASE (LOSOWE KOLORY + ZMIANA KOLORU PRZEZ ADMINA)
+// DRUŻYNY W FIREBASE (LOSOWE KOLORY + ZMIANA KOLORU + USUWANIE DRUŻYNY Z PRZENIESIENIEM DO SOLO)
 onValue(ref(db, 'teams'), (snapshot) => {
   latestTeamsDirectory = snapshot.val() || {};
-  if (currentSquadId && latestTeamsDirectory[currentSquadId]) {
-    currentSquadName = latestTeamsDirectory[currentSquadId].name || currentSquadName;
-    currentSquadCode = latestTeamsDirectory[currentSquadId].code || currentSquadCode;
-    currentSquadColor = latestTeamsDirectory[currentSquadId].color || currentSquadColor;
-    localStorage.setItem('azymut9_squad_name', currentSquadName);
-    localStorage.setItem('azymut9_squad_code', currentSquadCode);
-    localStorage.setItem('azymut9_squad_color', currentSquadColor);
-    saveTeamSession();
+  if (currentSquadId) {
+    if (latestTeamsDirectory[currentSquadId]) {
+      currentSquadName = latestTeamsDirectory[currentSquadId].name || currentSquadName;
+      currentSquadCode = latestTeamsDirectory[currentSquadId].code || currentSquadCode;
+      currentSquadColor = latestTeamsDirectory[currentSquadId].color || currentSquadColor;
+      localStorage.setItem('azymut9_squad_name', currentSquadName);
+      localStorage.setItem('azymut9_squad_code', currentSquadCode);
+      localStorage.setItem('azymut9_squad_color', currentSquadColor);
+      saveTeamSession();
+    } else if (Object.keys(latestTeamsDirectory).length > 0 || !isAdmin) {
+      // Jeśli drużyna została usunięta, przejdź do Solo
+      currentSquadId = '';
+      currentSquadName = '';
+      currentSquadCode = '';
+      currentSquadColor = '#3b82f6';
+      localStorage.removeItem('azymut9_squad_id');
+      localStorage.removeItem('azymut9_squad_name');
+      localStorage.removeItem('azymut9_squad_code');
+      localStorage.removeItem('azymut9_squad_color');
+      saveTeamSession();
+    }
     refreshTeamMembershipUI();
     if (currentLat !== null && currentLng !== null) updateUserMapMarker(currentLat, currentLng, currentAccuracy);
   }
@@ -626,7 +648,7 @@ function enterGame() {
   activatePlayerSession(inputName);
 }
 
-// KONTO GRACZA: TWORZENIE DRUŻYNY Z 6-ZNAKOWYM KODEM I DOŁĄCZANIE KODEM DRUŻYNY (BEZ ID GRACZY)
+// KONTO GRACZA: TWORZENIE DRUŻYNY Z 6-ZNAKOWYM KODEM I DOŁĄCZANIE KODEM DRUŻYNY
 window.openTeamAccountModal = function() {
   const inp = document.getElementById('edit-team-nick-input');
   const joinInput = document.getElementById('join-team-code-input');
@@ -1034,13 +1056,13 @@ function startTrackingGPS() {
   );
 }
 
-// WIDOCZNOŚĆ HOT SPOTÓW + NAZWA HOT SPOTU U GRACZA + DŹWIĘK + POWIADOMIENIE NA DOLE
+// WIDOCZNOŚĆ HOT SPOTÓW + WYŚRODKOWANA NAZWA BEZ BIAŁEGO TŁA + DŹWIĘK + POWIADOMIENIE
 function clearPlayerHotspotLayers() {
   if (!map) return;
   Object.values(playerHotspotCircles).forEach(c => map.removeLayer(c));
-  Object.values(playerHotspotTooltips).forEach(t => map.removeLayer(t));
+  Object.values(playerHotspotLabels).forEach(m => map.removeLayer(m));
   playerHotspotCircles = {};
-  playerHotspotTooltips = {};
+  playerHotspotLabels = {};
 }
 
 function ensurePlayerCircleVisible(hs) {
@@ -1056,15 +1078,15 @@ function ensurePlayerCircleVisible(hs) {
     playerHotspotCircles[hs.id].setLatLng([hs.lat, hs.lng]).setRadius(hs.radius);
   }
 
-  if (!playerHotspotTooltips[hs.id]) {
-    playerHotspotTooltips[hs.id] = L.tooltip({ permanent: true, direction: 'center', className: '' })
-      .setLatLng([hs.lat, hs.lng])
-      .setContent(`<div class="hotspot-name-label" style="background:${col}; cursor:default;">${escapeHtml(hsName)}</div>`)
-      .addTo(map);
+  const labelIcon = createCenteredHotspotLabelIcon(hsName, col, false);
+  if (!playerHotspotLabels[hs.id]) {
+    playerHotspotLabels[hs.id] = L.marker([hs.lat, hs.lng], {
+      icon: labelIcon,
+      interactive: false,
+      zIndexOffset: 500
+    }).addTo(map);
   } else {
-    playerHotspotTooltips[hs.id]
-      .setLatLng([hs.lat, hs.lng])
-      .setContent(`<div class="hotspot-name-label" style="background:${col}; cursor:default;">${escapeHtml(hsName)}</div>`);
+    playerHotspotLabels[hs.id].setLatLng([hs.lat, hs.lng]).setIcon(labelIcon);
   }
 }
 
@@ -1074,9 +1096,9 @@ function removePlayerCircle(id) {
     map.removeLayer(playerHotspotCircles[id]);
     delete playerHotspotCircles[id];
   }
-  if (playerHotspotTooltips[id]) {
-    map.removeLayer(playerHotspotTooltips[id]);
-    delete playerHotspotTooltips[id];
+  if (playerHotspotLabels[id]) {
+    map.removeLayer(playerHotspotLabels[id]);
+    delete playerHotspotLabels[id];
   }
 }
 
@@ -1220,7 +1242,7 @@ function typeToClass(type) {
   return type === 'ok' ? ' ok' : '';
 }
 
-// KOD HOT SPOTU (Z CICHĄ OBSŁUGĄ JD BEZ WZMIANKI W UI)
+// KOD HOT SPOTU
 window.openCodeModal = function() {
   document.getElementById('manual-code-input').value = '';
   document.getElementById('code-modal').style.display = 'flex';
@@ -1380,7 +1402,7 @@ function verifyAdmin() {
   }
 }
 
-// HOT SPOTY W PANELU ADMINA: ETYKIETA Z NAZWĄ + KLIKNIĘCIE W USTAWIENIA + SZYBKIE MASOWE USUWANIE W KREATORZE
+// HOT SPOTY W PANELU ADMINA: WYŚRODKOWANA ETYKIETA BEZ BIAŁEGO TŁA + KLIKNIĘCIE W USTAWIENIA
 function cancelAwaitingHotspotMapClick() {
   awaitingHotspotMapClick = false;
   if (map && map.getContainer()) {
@@ -1404,13 +1426,7 @@ function renderAdminHotspots() {
       radius: hs.radius, color, weight: 3, fillColor: color, fillOpacity: 0.22
     }).addTo(map);
 
-    const handleIcon = L.divIcon({
-      className: '',
-      html: `<div class="hotspot-name-label" style="background:${color};">${escapeHtml(labelText)}</div>`,
-      iconSize: [0, 0],
-      iconAnchor: [0, 0]
-    });
-
+    const handleIcon = createCenteredHotspotLabelIcon(labelText, color, true);
     const centerHandle = L.marker([hs.lat, hs.lng], { icon: handleIcon, draggable: true }).addTo(map);
     let justDragged = false;
 
@@ -1737,7 +1753,7 @@ window.deleteHotspot = function(id) {
   closeModal('list-modal');
 };
 
-// UCZESTNICY W SWOBODNIE PRZESUWANYM OKNIE ADMINA + TWORZENIE DRUŻYN + LOSOWY KOLOR + ZMIANA KOLORU + CLICK & DRAG
+// UCZESTNICY W SWOBODNIE PRZESUWANYM OKNIE ADMINA + LICZNIK + USUWANIE DRUŻYNY DO SOLO + CLICK & DRAG
 function formatLastUpdate(lastSeen) {
   if (typeof lastSeen !== 'number' || Number.isNaN(lastSeen)) return 'brak danych';
   const elapsedSec = Math.max(0, Math.round((Date.now() - lastSeen) / 1000));
@@ -1788,6 +1804,39 @@ window.createNewTeamByAdmin = function() {
     .catch(() => alert("Nie udało się utworzyć drużyny."));
 };
 
+window.deleteTeamByAdmin = function(squadId, teamTitle) {
+  if (!isAdmin || !squadId) return;
+  if (!confirm(`Usunąć drużynę "${teamTitle}"? Jej uczestnicy zostaną przeniesieni do Solo.`)) return;
+
+  const updates = {};
+  updates[`teams/${squadId}`] = null;
+
+  Object.keys(latestPlayersSnapshot || {}).forEach(pId => {
+    const p = latestPlayersSnapshot[pId];
+    if (p && p.squadId === squadId) {
+      updates[`players/${pId}/squadId`] = '';
+      updates[`players/${pId}/squadName`] = '';
+      updates[`players/${pId}/squadCode`] = '';
+      updates[`players/${pId}/squadColor`] = '';
+      if (latestVisibleSnapshot && latestVisibleSnapshot[pId]) {
+        updates[`visible_players/${pId}/squadId`] = '';
+        updates[`visible_players/${pId}/squadName`] = '';
+        updates[`visible_players/${pId}/squadCode`] = '';
+        updates[`visible_players/${pId}/squadColor`] = '';
+      }
+    }
+  });
+
+  update(ref(db), updates)
+    .then(() => {
+      if (latestTeamsDirectory[squadId]) {
+        delete latestTeamsDirectory[squadId];
+      }
+      renderAdminTeamsMarkers(latestPlayersSnapshot);
+    })
+    .catch(() => alert("Nie udało się usunąć drużyny."));
+};
+
 window.changeTeamColorByAdmin = function(squadId, nextColor) {
   if (!isAdmin || !squadId || !nextColor) return;
   const updates = {};
@@ -1824,7 +1873,7 @@ function renderAdminTeamsMarkers(playersMap) {
   const validIds = Object.keys(players).filter(id => isValidTeamRecord(players[id]));
 
   const sideCountEl = document.getElementById('side-teams-count');
-  if (sideCountEl) sideCountEl.innerText = validIds.length;
+  if (sideCountEl) sideCountEl.textContent = String(validIds.length);
 
   Object.keys(adminPlayerMarkers).forEach(id => {
     if (!validIds.includes(id)) {
@@ -1916,7 +1965,7 @@ function renderSideParticipantsList(validIds, players) {
   const allSquads = getAllAvailableSquads(players, validIds);
 
   if (validIds.length === 0 && allSquads.length === 0) {
-    listEl.innerHTML = '<p style="color:#94a3b8; font-size:0.82rem;">Brak aktywnych uczestników. Kliknij "+ Utwórz drużynę", aby utworzyć grupę.</p>';
+    listEl.innerHTML = '<div class="empty-team-drop-hint">Brak aktywnych uczestników. Kliknij „+ Utwórz drużynę”, aby utworzyć grupę.</div>';
     return;
   }
 
@@ -1957,6 +2006,9 @@ function renderSideParticipantsList(validIds, players) {
     const colorControlHtml = group.isTeam
       ? `<input type="color" class="team-color-picker" title="Zmień kolor drużyny" value="${escapeHtml(group.color)}" onchange="changeTeamColorByAdmin('${group.key}', this.value)" />`
       : '';
+    const deleteTeamBtnHtml = group.isTeam
+      ? `<button type="button" class="btn-delete-team-x" title="Usuń drużynę (gracze trafią do Solo)" aria-label="Usuń drużynę" onclick="deleteTeamByAdmin('${group.key}', '${escapeHtml(group.title)}')">✕</button>`
+      : '';
 
     const header = document.createElement('div');
     header.className = 'team-group-header';
@@ -1969,6 +2021,7 @@ function renderSideParticipantsList(validIds, players) {
       <div class="team-header-right">
         ${colorControlHtml}
         <span class="team-group-count">${group.members.length} os.</span>
+        ${deleteTeamBtnHtml}
       </div>
     `;
     zoneCard.appendChild(header);
@@ -1992,8 +2045,8 @@ function renderSideParticipantsList(validIds, players) {
 
     if (group.members.length === 0) {
       const emptyNote = document.createElement('div');
-      emptyNote.style = 'font-size:0.76rem; color:#64748b; padding:4px 2px;';
-      emptyNote.textContent = 'Upuść tutaj gracza, aby przenieść go do tej drużyny.';
+      emptyNote.className = 'empty-team-drop-hint';
+      emptyNote.textContent = 'Przeciągnij tutaj gracza, aby dodać go do drużyny.';
       zoneCard.appendChild(emptyNote);
     }
 
@@ -2021,15 +2074,15 @@ function renderSideParticipantsList(validIds, players) {
       });
 
       row.innerHTML = `
-        <div class="participant-top-row">
+        <div class="participant-main-info">
           <span class="participant-drag-handle" title="Chwyć i przeciągnij gracza do drużyny" aria-label="Przeciągnij gracza">⋮⋮</span>
-          <img src="${p.avatarUrl || DEFAULT_AVATARS[0].src}" alt="Ikona" style="width:30px; height:30px; border-radius:50%; object-fit:cover; border:2px solid ${escapeHtml(group.color)};" />
-          <div style="flex:1; min-width:0;">
+          <img src="${p.avatarUrl || DEFAULT_AVATARS[0].src}" alt="Ikona" style="width:30px; height:30px; border-radius:50%; object-fit:cover; border:2px solid ${escapeHtml(group.color)}; flex-shrink:0;" />
+          <div style="min-width:0; flex:1;">
             <div style="font-size:0.84rem; font-weight:700; color:#f8fafc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(pName)}</div>
-            <div style="font-size:0.72rem; color:${isFresh ? '#6ee7b7' : '#fcd34d'};">${isFresh ? 'Online' : 'Brak świeżego GPS'} • ${lastUpdateText}</div>
+            <div style="font-size:0.72rem; color:${isFresh ? '#6ee7b7' : '#fcd34d'}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${isFresh ? 'Online' : 'Brak GPS'} • ${lastUpdateText}</div>
           </div>
         </div>
-        <div class="participant-controls-row">
+        <div class="participant-actions-group">
           <button type="button" class="btn-secondary btn-xs" onclick="focusTeamOnMap('${id}')">Mapa</button>
           <button type="button" class="btn-danger btn-xs" onclick="logoutTeamByAdmin('${id}')">Wyloguj</button>
         </div>
