@@ -28,7 +28,7 @@
         Nawigacja terenowa GPS
       </div>
       <h1>AZYMUT-<span>9</span></h1>
-      <p>Odkrywaj punkty w terenie, łącz się w drużyny i reaguj na ogłoszenia organizatora.</p>
+      <p>Odkrywaj punkty w terenie i łącz się w drużyny za pomocą 6-znakowego kodu drużyny.</p>
 
       <div class="input-group">
         <label class="input-label" for="player-name-input">Twój nick</label>
@@ -36,9 +36,15 @@
       </div>
 
       <div class="input-group">
-        <label class="input-label">Profilowe na mapie</label>
+        <div class="avatar-header-line">
+          <label class="input-label" style="margin:0;">Ikona na mapie</label>
+          <span id="selected-avatar-caption" class="selected-avatar-badge">Wybrano: Kompass</span>
+        </div>
         <div class="avatar-picker-row">
-          <img id="login-avatar-preview" class="avatar-preview-mini" alt="Wybrane profilowe" />
+          <div class="selected-avatar-stage">
+            <img id="login-avatar-preview" class="avatar-preview-hero" alt="Wybrana ikona" />
+            <span class="selected-check-pill">AKTYWNA</span>
+          </div>
           <div class="avatar-presets" id="login-avatar-presets"></div>
           <label class="avatar-upload-label" for="team-avatar-file">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -73,30 +79,7 @@
 
   <div id="map"></div>
 
-  <!-- POWIADOMIENIE ZE STRONY (HOT SPOT + OGŁOSZENIE ADMINISTRATORA) -->
-  <div id="page-alert-popup" role="alertdialog" aria-live="assertive">
-    <div class="page-alert-header">
-      <span id="page-alert-badge" class="toast-badge">Powiadomienie</span>
-      <button type="button" class="toast-close" onclick="closePageAlertPopup()" aria-label="Zamknij powiadomienie">✕</button>
-    </div>
-    <h4 id="page-alert-title">Uwaga</h4>
-    <p id="page-alert-message"></p>
-    <div id="page-alert-actions" class="page-alert-actions"></div>
-  </div>
-
-  <!-- OGŁOSZENIE OD ADMINISTRATORA (STAŁY BANER DLA UCZESTNIKÓW) -->
-  <div id="announcement-banner" role="alert">
-    <div class="announcement-body">
-      <div class="announcement-tag">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-        Ogłoszenie organizatora
-      </div>
-      <p id="announcement-text"></p>
-    </div>
-    <button type="button" class="toast-close" onclick="dismissAnnouncementBanner()" aria-label="Zamknij ogłoszenie">✕</button>
-  </div>
-
-  <!-- POWIADOMIENIE PO WEJŚCIU W HOT SPOT -->
+  <!-- POWIADOMIENIE NA DOLE EKRANU PO WEJŚCIU W HOT SPOT -->
   <div id="hotspot-toast" role="status" aria-live="polite">
     <div class="toast-content">
       <div class="toast-badge">Hot Spot</div>
@@ -113,7 +96,7 @@
   <div id="player-hud">
     <div class="hud-header">
       <div class="hud-team-wrap">
-        <img id="hud-team-avatar" class="hud-team-avatar" alt="Profilowe gracza" />
+        <img id="hud-team-avatar" class="hud-team-avatar" alt="Ikona gracza" />
         <span class="badge" id="hud-stage">Gracz</span>
         <span class="team-pill" id="hud-team-badge">Solo</span>
       </div>
@@ -167,23 +150,14 @@
       </div>
 
       <div class="admin-grid-btns">
-        <button type="button" class="btn-accent" onclick="addNewHotspotAtCenter()">+ Dodaj nowy punkt</button>
+        <button type="button" class="btn-accent" onclick="openAddHotspotModal()">+ Dodaj nowy punkt</button>
         <button type="button" class="btn-secondary" onclick="toggleHotspotList()">Lista punktów (<span id="hs-count">0</span>)</button>
         <button type="button" class="btn-danger" style="grid-column: 1 / -1;" onclick="clearPlayers()">Wyczyść graczy</button>
-      </div>
-
-      <div class="announcement-sender">
-        <label for="admin-announcement-input">Ogłoszenie dla wszystkich uczestników</label>
-        <div class="announcement-row">
-          <input type="text" id="admin-announcement-input" placeholder="Wpisz treść ogłoszenia..." maxlength="240" />
-          <button type="button" class="btn-accent btn-xs" style="padding:10px 12px;" onclick="sendAnnouncementToAll()">Wyślij</button>
-        </div>
-        <button type="button" class="btn-secondary btn-xs" style="margin-top:6px; width:100%;" onclick="clearAnnouncement()">Usuń aktywne ogłoszenie</button>
       </div>
     </div>
   </div>
 
-  <!-- SWOBODNIE PRZESUWANE OKNO UCZESTNIKÓW (TYLKO DLA ADMINA) -->
+  <!-- SWOBODNIE PRZESUWANE OKNO UCZESTNIKÓW I DRUŻYN (CLICK & DRAG) -->
   <aside id="admin-participants-panel" aria-label="Panel uczestników">
     <div class="admin-header-bar" id="participants-drag-handle">
       <span class="admin-title-wrap">
@@ -191,14 +165,45 @@
         UCZESTNICY I DRUŻYNY (<span id="side-teams-count">0</span>)
       </span>
       <div class="admin-header-controls">
-        <button type="button" class="btn-accent btn-xs" onclick="createNewTeamByAdmin()">+ Nowa drużyna</button>
+        <button type="button" class="btn-accent btn-xs" onclick="createNewTeamByAdmin()">+ Utwórz drużynę</button>
         <button type="button" class="btn-icon" id="participants-collapse-btn" title="Zwiń / rozwiń okno" onclick="toggleParticipantsPanelCollapse()">▾</button>
       </div>
     </div>
     <div id="admin-participants-body">
+      <div class="drag-hint-banner">Przeciągnij gracza (click &amp; drag) do wybranej drużyny poniżej.</div>
       <div id="side-participants-list"></div>
     </div>
   </aside>
+
+  <!-- MODAL DODAWANIA NOWEGO PUNKTU + SZYBKIE MASOWE USUWANIE -->
+  <div class="modal-overlay" id="add-hotspot-modal">
+    <div class="modal-card modal-wide">
+      <h3>Dodaj nowy Hot Spot i zarządzaj punktami</h3>
+      <p style="font-size:0.84rem; color:#cbd5e1; margin-bottom:10px;">
+        Kliknij <b>Wskaż miejsce na mapie</b>, aby postawić nowy punkt, albo zaznacz punkty poniżej i usuń je jednym kliknięciem.
+      </p>
+
+      <div style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;">
+        <button type="button" class="btn-primary" style="flex:1; min-width:190px; padding:11px;" onclick="startPickingHotspotOnMap()">Wskaż miejsce na mapie</button>
+        <button type="button" class="btn-danger" onclick="deleteSelectedHotspotsFromCreator()">Usuń zaznaczone (<span id="selected-hs-delete-count">0</span>)</button>
+      </div>
+
+      <div class="bulk-delete-box">
+        <div class="bulk-delete-header">
+          <span>Szybkie zaznaczanie punktów do usunięcia:</span>
+          <label class="select-all-label">
+            <input type="checkbox" id="select-all-hs-checkbox" onchange="toggleSelectAllHotspotsForDelete(this.checked)" />
+            Zaznacz wszystkie
+          </label>
+        </div>
+        <div id="bulk-delete-hotspots-list" class="bulk-delete-list"></div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-small" style="width:100%;" onclick="closeModal('add-hotspot-modal')">Zamknij</button>
+      </div>
+    </div>
+  </div>
 
   <!-- MODAL LOGOWANIA ADMINA -->
   <div class="modal-overlay" id="admin-login-modal">
@@ -213,25 +218,34 @@
     </div>
   </div>
 
-  <!-- MODAL KONTA GRACZA (NICK, LOSOWY KOD ID, ŁĄCZENIE W DRUŻYNĘ, WYLOGOWANIE) -->
+  <!-- MODAL KONTA GRACZA: TWORZENIE DRUŻYNY (6-ZNAKOWY KOD) I DOŁĄCZANIE KODEM DRUŻYNY -->
   <div class="modal-overlay" id="team-account-modal">
     <div class="modal-card">
       <h3>Konto gracza i drużyna</h3>
 
       <div class="invite-code-box">
-        <div class="invite-code-label">Twój kod ID gracza (udostępnij, aby połączyć się w drużynę):</div>
+        <div class="invite-code-label">Twoja obecna drużyna i jej 6-znakowy kod:</div>
         <div class="invite-code-row">
-          <span id="my-player-invite-code" class="invite-code-value">------</span>
-          <button type="button" class="btn-secondary btn-xs" onclick="copyMyInviteCode()">Kopiuj</button>
+          <div>
+            <div id="my-team-membership-info" class="team-membership-info" style="margin-top:0;">Drużyna: brak (gra solo)</div>
+            <div id="my-team-code-display" class="invite-code-value" style="margin-top:6px;">------</div>
+          </div>
+          <button type="button" id="copy-team-code-btn" class="btn-secondary btn-xs" style="display:none;" onclick="copyActiveTeamCode()">Kopiuj kod</button>
         </div>
-        <div id="my-team-membership-info" class="team-membership-info">Drużyna: gra solo</div>
       </div>
 
-      <label for="join-team-code-input">Dołącz do drużyny (wpisz kod ID innego gracza):</label>
+      <label for="create-team-name-input">Utwórz nową drużynę (wygeneruje 6-znakowy kod):</label>
       <div class="code-row">
-        <input type="text" id="join-team-code-input" placeholder="Np. K8M2P9" maxlength="10" style="text-transform:uppercase;" />
-        <button type="button" class="btn-accent" onclick="joinTeamByPlayerCode()">Dołącz</button>
+        <input type="text" id="create-team-name-input" placeholder="Np. Drużyna Alfa" maxlength="30" />
+        <button type="button" class="btn-accent" onclick="createTeamWithCode()">Utwórz</button>
       </div>
+
+      <label for="join-team-code-input" style="margin-top:12px;">Dołącz do drużyny (wpisz 6-znakowy kod drużyny):</label>
+      <div class="code-row">
+        <input type="text" id="join-team-code-input" placeholder="Np. A7K3P9" maxlength="6" style="text-transform:uppercase;" />
+        <button type="button" class="btn-primary" style="width:auto; padding:10px 14px;" onclick="joinTeamByTeamCode()">Dołącz</button>
+      </div>
+
       <button type="button" id="leave-team-btn" class="btn-secondary btn-xs" style="margin-top:8px; width:100%; display:none;" onclick="leaveCurrentTeam()">Opuść obecną drużynę</button>
 
       <hr style="border:none; border-top:1px solid #334155; margin:14px 0;" />
@@ -351,7 +365,7 @@
     <div class="modal-card modal-wide">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
         <h3 style="margin:0;">Lista Hot Spotów</h3>
-        <button type="button" class="btn-accent btn-xs" onclick="closeModal('list-modal'); addNewHotspotAtCenter()">+ Dodaj nowy</button>
+        <button type="button" class="btn-accent btn-xs" onclick="closeModal('list-modal'); openAddHotspotModal()">+ Dodaj / zarządzaj</button>
       </div>
       <div id="hotspots-list-container" style="margin: 10px 0;"></div>
       <button type="button" class="btn-small" style="width:100%;" onclick="closeModal('list-modal')">Zamknij</button>
