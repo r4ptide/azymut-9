@@ -362,47 +362,49 @@ input:disabled, select:disabled, button:disabled { opacity: 0.45; cursor: not-al
 .range-header { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; gap: 8px; }
 .range-value { font-weight: 800; color: #34d399; font-size: 0.9rem; white-space: nowrap; }
 
-.custom-slider-wrap {
-  position: relative;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  user-select: none;
-}
-.custom-slider-track {
-  position: relative;
+.theme-range-slider {
+  -webkit-appearance: none;
+  appearance: none;
   width: 100%;
-  height: 8px;
+  height: 10px;
+  padding: 0;
   border-radius: 999px;
   background: #0f172a;
-  border: 1px solid #475569;
-  overflow: hidden;
+  border: 1px solid #334155;
+  accent-color: #10b981;
+  cursor: pointer;
 }
-.custom-slider-fill {
-  height: 100%;
-  background: linear-gradient(90deg, #10b981, #38bdf8);
+.theme-range-slider::-webkit-slider-runnable-track {
+  height: 10px;
   border-radius: 999px;
+  background: linear-gradient(90deg, rgba(16, 185, 129, 0.35), #0f172a);
+  border: 1px solid #334155;
 }
-.custom-slider-thumb {
-  position: absolute;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 20px;
-  height: 20px;
+.theme-range-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -7px;
   border-radius: 50%;
-  background: #34d399;
+  background: #10b981;
   border: 2px solid #f8fafc;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
-  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+  cursor: pointer;
 }
-.custom-slider-wrap input[type="range"] {
-  position: relative;
-  z-index: 2;
-  width: 100%;
-  height: 28px;
-  margin: 0;
-  padding: 0;
-  opacity: 0;
+.theme-range-slider::-moz-range-track {
+  height: 10px;
+  border-radius: 999px;
+  background: #0f172a;
+  border: 1px solid #334155;
+}
+.theme-range-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #10b981;
+  border: 2px solid #f8fafc;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
   cursor: pointer;
 }
 
