@@ -6,6 +6,12 @@ const HOTSPOT_PALETTE = [
   "#8b5cf6", "#06b6d4", "#f97316", "#84cc16"
 ];
 
+const TEAM_COLOR_PALETTE = [
+  "#3b82f6", "#ef4444", "#10b981", "#f59e0b",
+  "#a855f7", "#06b6d4", "#ec4899", "#84cc16",
+  "#f97316", "#6366f1", "#14b8a6", "#e11d48"
+];
+
 const DEFAULT_AVATARS = [
   {
     name: "Kompas",
@@ -25,7 +31,7 @@ const DEFAULT_AVATARS = [
   }
 ];
 
-const SESSION_STORAGE_KEY = 'azymut9_team_session_v3';
+const SESSION_STORAGE_KEY = 'azymut9_team_session_v4';
 
 let map, userMarker, userAccuracyCircle;
 let isAdmin = false;
@@ -35,8 +41,10 @@ localStorage.setItem('podchody_player_id', playerId);
 let currentSquadId = localStorage.getItem('azymut9_squad_id') || '';
 let currentSquadName = localStorage.getItem('azymut9_squad_name') || '';
 let currentSquadCode = localStorage.getItem('azymut9_squad_code') || '';
+let currentSquadColor = localStorage.getItem('azymut9_squad_color') || '#3b82f6';
 
 let playerName = '';
+let playerEnteredAt = 0;
 let teamAvatar = DEFAULT_AVATARS[0].src;
 let selectedAvatarLabel = DEFAULT_AVATARS[0].name;
 let isCustomUploadedAvatar = false;
@@ -72,11 +80,18 @@ let insideHotspotIds = new Set();
 let currentInsideHotspot = null;
 let toastDismissedForCurrentHotspot = false;
 
+let lastSeenAnnouncementId = '';
+let currentAnnouncement = null;
+
 function randomCode(length) {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let result = '';
   for (let i = 0; i < length; i++) result += chars.charAt(Math.floor(Math.random() * chars.length));
   return result;
+}
+
+function randomTeamColor() {
+  return TEAM_COLOR_PALETTE[Math.floor(Math.random() * TEAM_COLOR_PALETTE.length)];
 }
 
 function escapeHtml(text) {
@@ -93,7 +108,9 @@ function saveTeamSession() {
     currentSquadId,
     currentSquadName,
     currentSquadCode,
+    currentSquadColor,
     playerName,
+    playerEnteredAt,
     teamAvatar,
     selectedAvatarLabel,
     isCustomUploadedAvatar,
@@ -238,7 +255,7 @@ window.requestNotificationPermission = async function() {
   }
 };
 
-// DŹWIĘK PRZY WEJŚCIU W HOT SPOT
+// DŹWIĘK PRZY WEJŚCIU W HOT SPOT + POWIADOMIENIE SYSTEMOWE
 function playAlertTone(freq = 880) {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -281,7 +298,7 @@ function renderAvatarPicker() {
   if (!presetsWrap) return;
 
   presetsWrap.innerHTML = '';
-  DEFAULT_AVATARS.forEach((item, index) => {
+  DEFAULT_AVATARS.forEach((item) => {
     const isActive = !isCustomUploadedAvatar && teamAvatar === item.src;
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -296,8 +313,6 @@ function renderAvatarPicker() {
     };
     presetsWrap.appendChild(btn);
   });
-
-  void index;
 }
 
 function compressImageToDataUrl(file, maxWidth = 800, quality = 0.76) {
@@ -335,11 +350,11 @@ window.handleTeamAvatarUpload = async function(event) {
   }
 };
 
-function createTeamIcon(avatarSrc, name) {
+function createTeamIcon(avatarSrc, name, borderColor = '#ffffff') {
   const safeSrc = avatarSrc || DEFAULT_AVATARS[0].src;
   return L.divIcon({
     className: '',
-    html: `<div class="team-map-avatar-pin" title="${escapeHtml(name || 'Gracz')}"><img src="${safeSrc}" alt="Gracz" /></div>`,
+    html: `<div class="team-map-avatar-pin" style="border-color:${escapeHtml(borderColor)};" title="${escapeHtml(name || 'Gracz')}"><img src="${safeSrc}" alt="Gracz" /></div>`,
     iconSize: [40, 40],
     iconAnchor: [20, 20]
   });
@@ -348,7 +363,8 @@ function createTeamIcon(avatarSrc, name) {
 // MAPA I JEDNORAZOWE CENTROWANIE
 function updateUserMapMarker(lat, lng, accuracy) {
   if (!map || typeof lat !== 'number' || typeof lng !== 'number') return;
-  const icon = createTeamIcon(teamAvatar, playerName);
+  const ringColor = currentSquadId ? currentSquadColor : '#ffffff';
+  const icon = createTeamIcon(teamAvatar, playerName, ringColor);
   if (!userMarker) {
     userMarker = L.marker([lat, lng], { icon, zIndexOffset: 900 })
       .addTo(map)
@@ -471,28 +487,109 @@ onValue(ref(db, 'hotspots'), (snapshot) => {
   }
 }, () => {});
 
-// DRUŻYNY W FIREBASE (6-ZNAKOWY KOD DRUŻYNY)
+// WIADOMOŚCI DO WSZYSTKICH GRACZY (NIE POKAZUJEMY WYSŁANYCH PRZED WEJŚCIEM DO GRY)
+function applyAnnouncementToPlayerUI(ann) {
+  const banner = document.getElementById('announcement-banner');
+  const textEl = document.getElementById('announcement-text');
+  if (!banner || !textEl) return;
+
+  if (!ann || !ann.text || isAdmin || !playerName) {
+    banner.style.display = 'none';
+    textEl.textContent = '';
+    return;
+  }
+
+  const sentAt = Number(ann.sentAt) || 0;
+  if (playerEnteredAt && sentAt && sentAt < playerEnteredAt) {
+    banner.style.display = 'none';
+    return;
+  }
+
+  textEl.textContent = ann.text;
+  banner.style.display = 'flex';
+}
+
+onValue(ref(db, 'announcement'), (snapshot) => {
+  const ann = snapshot.val();
+  currentAnnouncement = (ann && ann.text) ? ann : null;
+
+  if (!currentAnnouncement) {
+    applyAnnouncementToPlayerUI(null);
+    return;
+  }
+
+  const sentAt = Number(currentAnnouncement.sentAt) || 0;
+  if (!isAdmin && playerName && (!playerEnteredAt || !sentAt || sentAt >= playerEnteredAt)) {
+    applyAnnouncementToPlayerUI(currentAnnouncement);
+    if (currentAnnouncement.id && currentAnnouncement.id !== lastSeenAnnouncementId) {
+      lastSeenAnnouncementId = String(currentAnnouncement.id);
+      playAlertTone(660);
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try { new Notification('Wiadomość organizatora', { body: currentAnnouncement.text }); } catch (_) {}
+      }
+    }
+  } else {
+    applyAnnouncementToPlayerUI(null);
+  }
+}, () => {});
+
+window.dismissAnnouncementBanner = function() {
+  document.getElementById('announcement-banner').style.display = 'none';
+};
+
+window.sendAnnouncementToAll = function() {
+  if (!isAdmin) {
+    alert("Tylko administrator może wysyłać wiadomości.");
+    return;
+  }
+  const input = document.getElementById('admin-announcement-input');
+  const text = (input ? input.value : '').trim();
+  if (!text) {
+    alert("Wpisz treść wiadomości.");
+    return;
+  }
+  const id = 'ann_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+  set(ref(db, 'announcement'), { id, text, sentAt: Date.now() })
+    .then(() => {
+      input.value = '';
+      alert("Wiadomość została wysłana do graczy w grze.");
+    })
+    .catch((err) => {
+      alert("Nie udało się wysłać wiadomości: " + (err && err.message ? err.message : 'sprawdź reguły Firebase'));
+    });
+};
+
+window.clearAnnouncement = function() {
+  if (!isAdmin) return;
+  remove(ref(db, 'announcement')).catch(() => {});
+};
+
+// DRUŻYNY W FIREBASE (LOSOWE KOLORY + ZMIANA KOLORU PRZEZ ADMINA)
 onValue(ref(db, 'teams'), (snapshot) => {
   latestTeamsDirectory = snapshot.val() || {};
   if (currentSquadId && latestTeamsDirectory[currentSquadId]) {
     currentSquadName = latestTeamsDirectory[currentSquadId].name || currentSquadName;
     currentSquadCode = latestTeamsDirectory[currentSquadId].code || currentSquadCode;
+    currentSquadColor = latestTeamsDirectory[currentSquadId].color || currentSquadColor;
     localStorage.setItem('azymut9_squad_name', currentSquadName);
     localStorage.setItem('azymut9_squad_code', currentSquadCode);
+    localStorage.setItem('azymut9_squad_color', currentSquadColor);
     saveTeamSession();
     refreshTeamMembershipUI();
+    if (currentLat !== null && currentLng !== null) updateUserMapMarker(currentLat, currentLng, currentAccuracy);
+  }
+  if (!isAdmin && playerName) {
+    renderPlayerPeerMarkers();
   }
   if (isAdmin) {
-    renderSideParticipantsList(
-      Object.keys(latestPlayersSnapshot).filter(id => isValidTeamRecord(latestPlayersSnapshot[id])),
-      latestPlayersSnapshot
-    );
+    renderAdminTeamsMarkers(latestPlayersSnapshot);
   }
 }, () => {});
 
 // WEJŚCIE DO GRY I SESJA
 function activatePlayerSession(nameToUse) {
   playerName = nameToUse;
+  if (!playerEnteredAt) playerEnteredAt = Date.now();
   saveTeamSession();
 
   document.getElementById('start-screen').style.display = 'none';
@@ -501,6 +598,8 @@ function activatePlayerSession(nameToUse) {
 
   const hudAvatar = document.getElementById('hud-team-avatar');
   if (hudAvatar) hudAvatar.src = teamAvatar;
+
+  applyAnnouncementToPlayerUI(currentAnnouncement);
 
   initMap();
   updatePlayerHUD();
@@ -523,10 +622,11 @@ function enterGame() {
     alert("Aby wejść do gry, najpierw zezwól na powiadomienia.");
     return;
   }
+  playerEnteredAt = Date.now();
   activatePlayerSession(inputName);
 }
 
-// KONTO GRACZA: TWORZENIE DRUŻYNY Z 6-ZNAKOWYM KODEM I DOŁĄCZANIE KODEM DRUŻYNY
+// KONTO GRACZA: TWORZENIE DRUŻYNY Z 6-ZNAKOWYM KODEM I DOŁĄCZANIE KODEM DRUŻYNY (BEZ ID GRACZY)
 window.openTeamAccountModal = function() {
   const inp = document.getElementById('edit-team-nick-input');
   const joinInput = document.getElementById('join-team-code-input');
@@ -550,6 +650,7 @@ function refreshTeamMembershipUI() {
 
   if (infoEl) {
     infoEl.textContent = hasSquad ? `Drużyna: ${label}` : 'Drużyna: brak (gra solo)';
+    infoEl.style.color = hasSquad ? '#f8fafc' : '#bfdbfe';
   }
   if (codeEl) {
     codeEl.textContent = hasSquad && currentSquadCode ? currentSquadCode : '------';
@@ -562,6 +663,8 @@ function refreshTeamMembershipUI() {
   }
   if (hudTeamBadge) {
     hudTeamBadge.textContent = (hasSquad && currentSquadCode) ? `${label} [${currentSquadCode}]` : label;
+    hudTeamBadge.style.background = hasSquad ? `${currentSquadColor}33` : 'rgba(59, 130, 246, 0.2)';
+    hudTeamBadge.style.borderColor = hasSquad ? currentSquadColor : 'rgba(96, 165, 250, 0.55)';
   }
 }
 
@@ -580,25 +683,30 @@ window.createTeamWithCode = function() {
   const rawName = (document.getElementById('create-team-name-input').value || '').trim();
   const teamName = rawName || `Drużyna ${playerName || 'Gracza'}`;
   const code = randomCode(6);
+  const color = randomTeamColor();
   const squadId = 'team_' + code;
 
   currentSquadId = squadId;
   currentSquadName = teamName;
   currentSquadCode = code;
+  currentSquadColor = color;
   localStorage.setItem('azymut9_squad_id', currentSquadId);
   localStorage.setItem('azymut9_squad_name', currentSquadName);
   localStorage.setItem('azymut9_squad_code', currentSquadCode);
+  localStorage.setItem('azymut9_squad_color', currentSquadColor);
   saveTeamSession();
 
   const updates = {};
-  updates[`teams/${squadId}`] = { id: squadId, name: teamName, code, createdAt: Date.now() };
+  updates[`teams/${squadId}`] = { id: squadId, name: teamName, code, color, createdAt: Date.now() };
   updates[`players/${playerId}/squadId`] = squadId;
   updates[`players/${playerId}/squadName`] = teamName;
   updates[`players/${playerId}/squadCode`] = code;
+  updates[`players/${playerId}/squadColor`] = color;
 
   update(ref(db), updates)
     .then(() => {
       refreshTeamMembershipUI();
+      if (currentLat !== null && currentLng !== null) updateUserMapMarker(currentLat, currentLng, currentAccuracy);
       renderPlayerPeerMarkers();
       alert(`Utworzono drużynę "${teamName}". Kod drużyny: ${code}`);
     })
@@ -616,7 +724,12 @@ window.joinTeamByTeamCode = function() {
   Object.keys(latestTeamsDirectory || {}).forEach(sqId => {
     const t = latestTeamsDirectory[sqId];
     if (t && String(t.code || '').trim().toUpperCase() === enteredCode) {
-      matchedSquad = { id: sqId, name: t.name || `Drużyna ${enteredCode}`, code: enteredCode };
+      matchedSquad = {
+        id: sqId,
+        name: t.name || `Drużyna ${enteredCode}`,
+        code: enteredCode,
+        color: t.color || '#3b82f6'
+      };
     }
   });
 
@@ -624,7 +737,12 @@ window.joinTeamByTeamCode = function() {
     Object.keys(latestPlayersSnapshot || {}).forEach(pId => {
       const p = latestPlayersSnapshot[pId];
       if (p && p.squadId && String(p.squadCode || '').trim().toUpperCase() === enteredCode) {
-        matchedSquad = { id: p.squadId, name: p.squadName || `Drużyna ${enteredCode}`, code: enteredCode };
+        matchedSquad = {
+          id: p.squadId,
+          name: p.squadName || `Drużyna ${enteredCode}`,
+          code: enteredCode,
+          color: p.squadColor || '#3b82f6'
+        };
       }
     });
   }
@@ -637,18 +755,22 @@ window.joinTeamByTeamCode = function() {
   currentSquadId = matchedSquad.id;
   currentSquadName = matchedSquad.name;
   currentSquadCode = matchedSquad.code;
+  currentSquadColor = matchedSquad.color;
   localStorage.setItem('azymut9_squad_id', currentSquadId);
   localStorage.setItem('azymut9_squad_name', currentSquadName);
   localStorage.setItem('azymut9_squad_code', currentSquadCode);
+  localStorage.setItem('azymut9_squad_color', currentSquadColor);
   saveTeamSession();
 
   update(ref(db, 'players/' + playerId), {
     squadId: currentSquadId,
     squadName: currentSquadName,
-    squadCode: currentSquadCode
+    squadCode: currentSquadCode,
+    squadColor: currentSquadColor
   })
     .then(() => {
       refreshTeamMembershipUI();
+      if (currentLat !== null && currentLng !== null) updateUserMapMarker(currentLat, currentLng, currentAccuracy);
       renderPlayerPeerMarkers();
       alert(`Dołączono do drużyny: ${currentSquadName}`);
     })
@@ -660,13 +782,16 @@ window.leaveCurrentTeam = function() {
   currentSquadId = '';
   currentSquadName = '';
   currentSquadCode = '';
+  currentSquadColor = '#3b82f6';
   localStorage.removeItem('azymut9_squad_id');
   localStorage.removeItem('azymut9_squad_name');
   localStorage.removeItem('azymut9_squad_code');
+  localStorage.removeItem('azymut9_squad_color');
   saveTeamSession();
 
-  update(ref(db, 'players/' + playerId), { squadId: '', squadName: '', squadCode: '' }).catch(() => {});
+  update(ref(db, 'players/' + playerId), { squadId: '', squadName: '', squadCode: '', squadColor: '' }).catch(() => {});
   refreshTeamMembershipUI();
+  if (currentLat !== null && currentLng !== null) updateUserMapMarker(currentLat, currentLng, currentAccuracy);
   renderPlayerPeerMarkers();
   alert("Opuściłeś drużynę. Grasz teraz solo.");
 };
@@ -696,6 +821,7 @@ window.selfLogoutTeam = function() {
 
 function cleanupPlayerSessionToLoginScreen() {
   playerName = '';
+  playerEnteredAt = 0;
   clearTeamSession();
   stopBackgroundKeepAlive();
   if (gpsWatchId !== null) {
@@ -716,6 +842,7 @@ function cleanupPlayerSessionToLoginScreen() {
 
   document.getElementById('player-hud').style.display = 'none';
   document.getElementById('hotspot-toast').style.display = 'none';
+  document.getElementById('announcement-banner').style.display = 'none';
   document.getElementById('start-screen').style.display = 'flex';
   document.getElementById('secret-admin-btn').style.display = 'inline-flex';
   updatePermissionsUI();
@@ -736,6 +863,7 @@ function syncPlayerLocationToFirebase(lat, lng, accuracy) {
     squadId: currentSquadId || '',
     squadName: currentSquadName || '',
     squadCode: currentSquadCode || '',
+    squadColor: currentSquadId ? currentSquadColor : '',
     name: playerName,
     avatarUrl: teamAvatar,
     lat,
@@ -795,21 +923,33 @@ onValue(ref(db, 'players/' + playerId), (snap) => {
   const serverSquadId = val.squadId || '';
   const serverSquadName = val.squadName || '';
   const serverSquadCode = val.squadCode || '';
-  if (serverSquadId !== currentSquadId || serverSquadName !== currentSquadName || serverSquadCode !== currentSquadCode) {
+  const dirColor = serverSquadId && latestTeamsDirectory[serverSquadId]?.color ? latestTeamsDirectory[serverSquadId].color : '';
+  const serverSquadColor = dirColor || val.squadColor || '#3b82f6';
+
+  if (
+    serverSquadId !== currentSquadId ||
+    serverSquadName !== currentSquadName ||
+    serverSquadCode !== currentSquadCode ||
+    serverSquadColor !== currentSquadColor
+  ) {
     currentSquadId = serverSquadId;
     currentSquadName = serverSquadName;
     currentSquadCode = serverSquadCode;
+    currentSquadColor = serverSquadColor;
     if (currentSquadId) {
       localStorage.setItem('azymut9_squad_id', currentSquadId);
       localStorage.setItem('azymut9_squad_name', currentSquadName);
       localStorage.setItem('azymut9_squad_code', currentSquadCode);
+      localStorage.setItem('azymut9_squad_color', currentSquadColor);
     } else {
       localStorage.removeItem('azymut9_squad_id');
       localStorage.removeItem('azymut9_squad_name');
       localStorage.removeItem('azymut9_squad_code');
+      localStorage.removeItem('azymut9_squad_color');
     }
     saveTeamSession();
     refreshTeamMembershipUI();
+    if (currentLat !== null && currentLng !== null) updateUserMapMarker(currentLat, currentLng, currentAccuracy);
     renderPlayerPeerMarkers();
   }
 }, () => {});
@@ -850,7 +990,8 @@ function renderPlayerPeerMarkers() {
     const p = sourceMap[id];
     const peerName = (p.name && String(p.name).trim()) ? String(p.name).trim() : 'Gracz';
     const squadTag = p.squadName ? ` (${p.squadName})` : '';
-    const icon = createTeamIcon(p.avatarUrl, peerName);
+    const squadColor = (p.squadId && latestTeamsDirectory[p.squadId]?.color) || p.squadColor || '#ffffff';
+    const icon = createTeamIcon(p.avatarUrl, peerName, squadColor);
     if (playerPeerMarkers[id]) {
       playerPeerMarkers[id].setLatLng([p.lat, p.lng]).setIcon(icon).setTooltipContent(peerName + squadTag);
     } else {
@@ -1111,6 +1252,7 @@ window.checkManualCode = function() {
 
 function switchPlayerToAdminMode() {
   playerName = '';
+  playerEnteredAt = 0;
   clearTeamSession();
   stopBackgroundKeepAlive();
   if (gpsWatchId !== null) {
@@ -1124,6 +1266,7 @@ function switchPlayerToAdminMode() {
   remove(ref(db, 'visible_players/' + playerId)).catch(() => {});
   document.getElementById('player-hud').style.display = 'none';
   document.getElementById('hotspot-toast').style.display = 'none';
+  document.getElementById('announcement-banner').style.display = 'none';
   activateAdminHUD();
 }
 
@@ -1132,6 +1275,7 @@ function activateAdminHUD() {
   isAdmin = true;
   document.getElementById('start-screen').style.display = 'none';
   document.getElementById('secret-admin-btn').style.display = 'none';
+  document.getElementById('announcement-banner').style.display = 'none';
   document.getElementById('admin-hud').style.display = 'block';
   document.getElementById('admin-participants-panel').style.display = 'flex';
 
@@ -1593,7 +1737,7 @@ window.deleteHotspot = function(id) {
   closeModal('list-modal');
 };
 
-// UCZESTNICY W SWOBODNIE PRZESUWANYM OKNIE ADMINA + TWORZENIE DRUŻYN + CLICK & DRAG
+// UCZESTNICY W SWOBODNIE PRZESUWANYM OKNIE ADMINA + TWORZENIE DRUŻYN + LOSOWY KOLOR + ZMIANA KOLORU + CLICK & DRAG
 function formatLastUpdate(lastSeen) {
   if (typeof lastSeen !== 'number' || Number.isNaN(lastSeen)) return 'brak danych';
   const elapsedSec = Math.max(0, Math.round((Date.now() - lastSeen) / 1000));
@@ -1610,7 +1754,12 @@ function getAllAvailableSquads(playersMap, validIds) {
   Object.keys(latestTeamsDirectory || {}).forEach(sqId => {
     const t = latestTeamsDirectory[sqId];
     if (t && t.name) {
-      mapById.set(sqId, { id: sqId, name: t.name, code: t.code || '' });
+      mapById.set(sqId, {
+        id: sqId,
+        name: t.name,
+        code: t.code || '',
+        color: t.color || '#3b82f6'
+      });
     }
   });
   validIds.forEach(id => {
@@ -1620,7 +1769,8 @@ function getAllAvailableSquads(playersMap, validIds) {
       mapById.set(p.squadId, {
         id: p.squadId,
         name: p.squadName || (existing && existing.name) || `Drużyna ${p.squadId}`,
-        code: p.squadCode || (existing && existing.code) || ''
+        code: p.squadCode || (existing && existing.code) || '',
+        color: (existing && existing.color) || p.squadColor || '#3b82f6'
       });
     }
   });
@@ -1632,24 +1782,39 @@ window.createNewTeamByAdmin = function() {
   const name = (prompt("Podaj nazwę nowej drużyny:", `Drużyna ${Object.keys(latestTeamsDirectory || {}).length + 1}`) || '').trim();
   if (!name) return;
   const code = randomCode(6);
+  const color = randomTeamColor();
   const squadId = 'team_' + code;
-  set(ref(db, 'teams/' + squadId), { id: squadId, name, code, createdAt: Date.now() })
+  set(ref(db, 'teams/' + squadId), { id: squadId, name, code, color, createdAt: Date.now() })
     .catch(() => alert("Nie udało się utworzyć drużyny."));
+};
+
+window.changeTeamColorByAdmin = function(squadId, nextColor) {
+  if (!isAdmin || !squadId || !nextColor) return;
+  const updates = {};
+  updates[`teams/${squadId}/color`] = nextColor;
+  Object.keys(latestPlayersSnapshot || {}).forEach(pId => {
+    if (latestPlayersSnapshot[pId]?.squadId === squadId) {
+      updates[`players/${pId}/squadColor`] = nextColor;
+    }
+  });
+  update(ref(db), updates).catch(() => {});
 };
 
 function assignPlayerToGroup(targetPlayerId, targetGroupKey, squadsList) {
   if (!isAdmin || !targetPlayerId) return;
   if (!targetGroupKey || targetGroupKey === '__solo__') {
-    update(ref(db, 'players/' + targetPlayerId), { squadId: '', squadName: '', squadCode: '' }).catch(() => {});
+    update(ref(db, 'players/' + targetPlayerId), { squadId: '', squadName: '', squadCode: '', squadColor: '' }).catch(() => {});
     return;
   }
   const found = squadsList.find(s => s.id === targetGroupKey);
   const squadName = found ? found.name : `Drużyna ${targetGroupKey}`;
   const squadCode = found ? (found.code || '') : '';
+  const squadColor = found ? (found.color || '#3b82f6') : '#3b82f6';
   update(ref(db, 'players/' + targetPlayerId), {
     squadId: targetGroupKey,
     squadName,
-    squadCode
+    squadCode,
+    squadColor
   }).catch(() => {});
 }
 
@@ -1671,9 +1836,10 @@ function renderAdminTeamsMarkers(playersMap) {
   validIds.forEach(id => {
     const p = players[id];
     const pName = (p.name && String(p.name).trim()) ? String(p.name).trim() : 'Gracz bez nazwy';
-    const squadLine = p.squadName ? `<br>Drużyna: <b>${escapeHtml(p.squadName)}</b>` : '<br>Drużyna: <i>Solo</i>';
+    const squadColor = (p.squadId && latestTeamsDirectory[p.squadId]?.color) || p.squadColor || '#ffffff';
+    const squadLine = p.squadName ? `<br>Drużyna: <b style="color:${escapeHtml(squadColor)}">${escapeHtml(p.squadName)}</b>` : '<br>Drużyna: <i>Solo</i>';
     const lastUpdateText = formatLastUpdate(p.lastSeen);
-    const icon = createTeamIcon(p.avatarUrl, pName);
+    const icon = createTeamIcon(p.avatarUrl, pName, squadColor);
     const popupHtml = `<div><b>${escapeHtml(pName)}</b>${squadLine}<br>Aktualizacja: <b>${lastUpdateText}</b><br>Dokładność: ${typeof p.accuracy === 'number' ? `±${p.accuracy} m` : 'b/d'}</div>`;
 
     if (adminPlayerMarkers[id]) {
@@ -1695,6 +1861,53 @@ function renderAdminTeamsMarkers(playersMap) {
   renderSideParticipantsList(validIds, players);
 }
 
+function attachPointerDropFallback(handleEl, rowEl, playerIdToMove, squadsList) {
+  let pointerDragging = false;
+  let hoverZone = null;
+
+  const findZoneUnderPoint = (x, y) => {
+    const zones = Array.from(document.querySelectorAll('.team-dropzone-card'));
+    return zones.find(z => {
+      const r = z.getBoundingClientRect();
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    }) || null;
+  };
+
+  handleEl.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    pointerDragging = true;
+    draggedPlayerId = playerIdToMove;
+    rowEl.classList.add('dragging');
+    try { handleEl.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+
+  handleEl.addEventListener('pointermove', (e) => {
+    if (!pointerDragging) return;
+    const zone = findZoneUnderPoint(e.clientX, e.clientY);
+    if (hoverZone && hoverZone !== zone) {
+      hoverZone.classList.remove('drag-over');
+    }
+    hoverZone = zone;
+    if (hoverZone) hoverZone.classList.add('drag-over');
+  });
+
+  const finishPointerDrag = (e) => {
+    if (!pointerDragging) return;
+    pointerDragging = false;
+    rowEl.classList.remove('dragging');
+    const zone = findZoneUnderPoint(e.clientX, e.clientY) || hoverZone;
+    document.querySelectorAll('.team-dropzone-card.drag-over').forEach(el => el.classList.remove('drag-over'));
+    if (zone && zone.dataset.groupKey && draggedPlayerId) {
+      assignPlayerToGroup(draggedPlayerId, zone.dataset.groupKey, squadsList);
+    }
+    hoverZone = null;
+    draggedPlayerId = null;
+  };
+
+  handleEl.addEventListener('pointerup', finishPointerDrag);
+  handleEl.addEventListener('pointercancel', finishPointerDrag);
+}
+
 function renderSideParticipantsList(validIds, players) {
   const listEl = document.getElementById('side-participants-list');
   if (!listEl) return;
@@ -1708,8 +1921,8 @@ function renderSideParticipantsList(validIds, players) {
   }
 
   const dropTargets = [
-    ...allSquads.map(sq => ({ key: sq.id, title: sq.name, code: sq.code, members: [] })),
-    { key: '__solo__', title: 'Bez drużyny (Solo)', code: '', members: [] }
+    ...allSquads.map(sq => ({ key: sq.id, title: sq.name, code: sq.code, color: sq.color || '#3b82f6', isTeam: true, members: [] })),
+    { key: '__solo__', title: 'Bez drużyny (Solo)', code: '', color: '#64748b', isTeam: false, members: [] }
   ];
 
   const targetByKey = new Map(dropTargets.map(item => [item.key, item]));
@@ -1718,7 +1931,14 @@ function renderSideParticipantsList(validIds, players) {
     const p = players[id];
     const key = p.squadId || '__solo__';
     if (!targetByKey.has(key)) {
-      const extra = { key, title: p.squadName || `Drużyna ${key}`, code: p.squadCode || '', members: [] };
+      const extra = {
+        key,
+        title: p.squadName || `Drużyna ${key}`,
+        code: p.squadCode || '',
+        color: p.squadColor || '#3b82f6',
+        isTeam: true,
+        members: []
+      };
       dropTargets.unshift(extra);
       targetByKey.set(key, extra);
     }
@@ -1731,20 +1951,28 @@ function renderSideParticipantsList(validIds, players) {
     const zoneCard = document.createElement('div');
     zoneCard.className = 'team-dropzone-card';
     zoneCard.dataset.groupKey = group.key;
+    zoneCard.style.borderLeftColor = group.color;
 
     const codeBadge = group.code ? `<span class="team-code-chip">${escapeHtml(group.code)}</span>` : '';
+    const colorControlHtml = group.isTeam
+      ? `<input type="color" class="team-color-picker" title="Zmień kolor drużyny" value="${escapeHtml(group.color)}" onchange="changeTeamColorByAdmin('${group.key}', this.value)" />`
+      : '';
+
     const header = document.createElement('div');
     header.className = 'team-group-header';
     header.innerHTML = `
-      <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+      <div class="team-group-title-wrap">
+        <span class="team-color-dot" style="background:${escapeHtml(group.color)};"></span>
         <span class="team-group-title">${escapeHtml(group.title)}</span>
         ${codeBadge}
       </div>
-      <span class="team-group-count">${group.members.length} os.</span>
+      <div class="team-header-right">
+        ${colorControlHtml}
+        <span class="team-group-count">${group.members.length} os.</span>
+      </div>
     `;
     zoneCard.appendChild(header);
 
-    // STREFĘ MOŻNA ZAWSZE PRZYJĄĆ UPUSZCZONEGO GRACZA (CLICK & DRAG)
     zoneCard.addEventListener('dragover', (e) => {
       e.preventDefault();
       zoneCard.classList.add('drag-over');
@@ -1793,8 +2021,9 @@ function renderSideParticipantsList(validIds, players) {
       });
 
       row.innerHTML = `
-        <div style="display:flex; align-items:center; gap:8px;">
-          <img src="${p.avatarUrl || DEFAULT_AVATARS[0].src}" alt="Ikona" style="width:30px; height:30px; border-radius:50%; object-fit:cover; border:1.5px solid #34d399;" />
+        <div class="participant-top-row">
+          <span class="participant-drag-handle" title="Chwyć i przeciągnij gracza do drużyny" aria-label="Przeciągnij gracza">⋮⋮</span>
+          <img src="${p.avatarUrl || DEFAULT_AVATARS[0].src}" alt="Ikona" style="width:30px; height:30px; border-radius:50%; object-fit:cover; border:2px solid ${escapeHtml(group.color)};" />
           <div style="flex:1; min-width:0;">
             <div style="font-size:0.84rem; font-weight:700; color:#f8fafc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(pName)}</div>
             <div style="font-size:0.72rem; color:${isFresh ? '#6ee7b7' : '#fcd34d'};">${isFresh ? 'Online' : 'Brak świeżego GPS'} • ${lastUpdateText}</div>
@@ -1805,6 +2034,12 @@ function renderSideParticipantsList(validIds, players) {
           <button type="button" class="btn-danger btn-xs" onclick="logoutTeamByAdmin('${id}')">Wyloguj</button>
         </div>
       `;
+
+      const handleEl = row.querySelector('.participant-drag-handle');
+      if (handleEl) {
+        attachPointerDropFallback(handleEl, row, id, allSquads);
+      }
+
       zoneCard.appendChild(row);
     });
 
@@ -1907,10 +2142,13 @@ document.addEventListener('DOMContentLoaded', () => {
           currentSquadId = parsed.currentSquadId;
           currentSquadName = parsed.currentSquadName || '';
           currentSquadCode = parsed.currentSquadCode || '';
+          currentSquadColor = parsed.currentSquadColor || '#3b82f6';
           localStorage.setItem('azymut9_squad_id', currentSquadId);
           localStorage.setItem('azymut9_squad_name', currentSquadName);
           localStorage.setItem('azymut9_squad_code', currentSquadCode);
+          localStorage.setItem('azymut9_squad_color', currentSquadColor);
         }
+        if (parsed.playerEnteredAt) playerEnteredAt = Number(parsed.playerEnteredAt) || Date.now();
         if (parsed.teamAvatar) teamAvatar = parsed.teamAvatar;
         if (parsed.selectedAvatarLabel) selectedAvatarLabel = parsed.selectedAvatarLabel;
         if (typeof parsed.isCustomUploadedAvatar === 'boolean') isCustomUploadedAvatar = parsed.isCustomUploadedAvatar;
