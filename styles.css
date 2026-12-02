@@ -132,8 +132,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: #10b981
 }
 
 #admin-leaderboard-panel {
-  display: none; position: fixed; top: 14px; left: 352px; width: 310px;
-  max-width: calc(100vw - 28px); max-height: 44vh; z-index: 1205;
+  display: none; position: fixed; top: 14px; left: 352px; width: 315px;
+  max-width: calc(100vw - 28px); max-height: 46vh; z-index: 1205;
   background: rgba(15, 23, 42, 0.97); backdrop-filter: blur(12px);
   border: 1px solid rgba(251, 191, 36, 0.55); border-radius: 16px;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65); overflow: hidden;
@@ -143,7 +143,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: #10b981
 #admin-leaderboard-body { padding: 10px 12px; overflow-y: auto; }
 
 #admin-participants-panel {
-  display: none; position: fixed; top: 14px; right: 14px; width: 390px;
+  display: none; position: fixed; top: 14px; right: 14px; width: 400px;
   max-width: calc(100vw - 24px); max-height: calc(100vh - 28px); z-index: 1210;
   background: rgba(15, 23, 42, 0.97); backdrop-filter: blur(12px);
   border: 1px solid rgba(96, 165, 250, 0.55); border-radius: 16px;
@@ -151,7 +151,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: #10b981
   flex-direction: column;
 }
 #admin-participants-panel.collapsed #admin-participants-body { display: none; }
-#admin-participants-body { padding: 10px 12px; overflow-y: auto; max-height: 72vh; }
+#admin-participants-body { padding: 10px 12px; overflow-y: auto; max-height: 74vh; }
 
 .drag-hint-banner {
   font-size: 0.75rem; color: #93c5fd; background: rgba(59, 130, 246, 0.12);
@@ -218,13 +218,22 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: #10b981
 .btn-delete-team-x:hover { background: #991b1b; color: #ffffff; }
 
 .participant-drag-card {
-  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
   background: #0f172a; border: 1px solid #334155; border-radius: 10px;
-  padding: 8px; margin-bottom: 7px; user-select: none;
+  padding: 8px; margin-bottom: 7px; user-select: none; flex-wrap: wrap;
 }
 .participant-drag-card:last-child { margin-bottom: 0; }
 .participant-drag-card.dragging { opacity: 0.45; border-color: #34d399; }
-.participant-main-info { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; }
+.participant-main-info { display: flex; align-items: flex-start; gap: 7px; min-width: 0; flex: 1 1 210px; }
+.participant-meta-col { min-width: 0; flex: 1; }
+.participant-name-line {
+  font-size: 0.83rem; font-weight: 700; color: #f8fafc;
+  word-break: break-word; line-height: 1.25;
+}
+.participant-status-line {
+  font-size: 0.72rem; line-height: 1.35; margin-top: 2px;
+  white-space: normal; overflow: visible; text-overflow: clip;
+}
 .participant-drag-handle {
   display: inline-flex; align-items: center; justify-content: center;
   width: 24px; height: 28px; border-radius: 7px;
@@ -237,13 +246,31 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: #10b981
   border: 1px dashed #334155; border-radius: 8px; padding: 7px 8px; text-align: center;
 }
 
-.lb-section-title { font-size: 0.76rem; font-weight: 800; color: #94a3b8; text-transform: uppercase; margin: 6px 0 5px; }
+/* RANKING KOTH + WYRÓŻNIENIA TOP 3 */
+.lb-section-title { font-size: 0.76rem; font-weight: 800; color: #94a3b8; text-transform: uppercase; margin: 8px 0 5px; }
+.lb-section-title:first-child { margin-top: 0; }
 .lb-row {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   background: #0f172a; border: 1px solid #1e293b; border-radius: 9px;
   padding: 7px 9px; margin-bottom: 5px; font-size: 0.82rem;
 }
-.lb-rank { font-weight: 900; color: #fbbf24; width: 22px; text-align: center; }
+.lb-row.rank-1 {
+  background: linear-gradient(90deg, rgba(250, 204, 21, 0.34), rgba(202, 138, 4, 0.16));
+  border-color: #facc15;
+  box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.25);
+}
+.lb-row.rank-2 {
+  background: linear-gradient(90deg, rgba(203, 213, 225, 0.28), rgba(148, 163, 184, 0.14));
+  border-color: #cbd5e1;
+}
+.lb-row.rank-3 {
+  background: linear-gradient(90deg, rgba(217, 119, 6, 0.32), rgba(146, 64, 14, 0.16));
+  border-color: #d97706;
+}
+.lb-rank { font-weight: 900; color: #fbbf24; min-width: 24px; text-align: center; }
+.lb-row.rank-1 .lb-rank { color: #fef08a; }
+.lb-row.rank-2 .lb-rank { color: #f1f5f9; }
+.lb-row.rank-3 .lb-rank { color: #fdba74; }
 .lb-name { font-weight: 700; color: #f8fafc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lb-pts { font-weight: 800; color: #34d399; white-space: nowrap; }
 
@@ -257,7 +284,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: #10b981
 .bulk-delete-box { background: rgba(2, 6, 23, 0.65); border: 1px solid #334155; border-radius: 12px; padding: 10px 12px; }
 .bulk-delete-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.8rem; font-weight: 700; color: #cbd5e1; margin-bottom: 8px; }
 .select-all-label { display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; color: #fca5a5; cursor: pointer; margin: 0; }
-.bulk-delete-list { max-height: 210px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.bulk-delete-list { max-height: 190px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
 .bulk-delete-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #0f172a; border: 1px solid #1e293b; border-radius: 9px; padding: 7px 10px; font-size: 0.84rem; }
 .bulk-delete-row label { display: flex; align-items: center; gap: 8px; margin: 0; cursor: pointer; flex: 1; }
 
