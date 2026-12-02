@@ -112,7 +112,7 @@
     <div class="hud-actions">
       <button type="button" class="btn-small" onclick="handleLocateButtonClick()">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
-        Moja pozycja
+        Wycentruj raz
       </button>
       <button type="button" id="restore-hotspot-btn" class="btn-small btn-restore" disabled onclick="restoreHotspotNotification()">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
@@ -171,7 +171,7 @@
     </div>
   </div>
 
-  <!-- OSOBNY PANEL UCZESTNIKÓW PO DRUGIEJ STRONIE EKRANU (PRAWA STRONA) -->
+  <!-- OSOBNY PANEL UCZESTNIKÓW PO DRUGIEJ STRONIE EKRANU (PRAWA STRONA — TYLKO ADMIN) -->
   <aside id="admin-participants-panel" aria-label="Panel uczestników">
     <div class="admin-header-bar">
       <span class="admin-title-wrap">
@@ -189,8 +189,8 @@
   <div class="modal-overlay" id="admin-login-modal">
     <div class="modal-card">
       <h3>Logowanie Administratora</h3>
-      <label for="admin-pass-input">Hasło / kod organizatora:</label>
-      <input type="password" id="admin-pass-input" placeholder="Wpisz JD..." />
+      <label for="admin-pass-input">Hasło organizatora:</label>
+      <input type="password" id="admin-pass-input" placeholder="Wpisz hasło..." />
       <div class="modal-footer">
         <button type="button" class="btn-small" onclick="closeModal('admin-login-modal')">Anuluj</button>
         <button type="button" id="verify-admin-btn" class="btn-primary" style="padding:10px;">Zaloguj</button>
@@ -218,11 +218,17 @@
   <!-- MODAL EDYCJI HOT SPOTU -->
   <div class="modal-overlay" id="edit-hotspot-modal">
     <div class="modal-card">
-      <h3 id="edit-hs-title">Edycja Hot Spotu</h3>
+      <h3 id="edit-hs-title">Zarządzanie Hot Spotem</h3>
       <p id="edit-hs-coords" style="font-size:0.8rem; color:#94a3b8;"></p>
 
       <label for="hs-name">Nazwa Hot Spotu (wyświetlana na powiadomieniu):</label>
       <input type="text" id="hs-name" placeholder="Np. Forteca na Wzgórzu" />
+
+      <label for="hs-visibility">Widoczność Hot Spotu dla uczestników:</label>
+      <select id="hs-visibility">
+        <option value="inside_only">Tylko dla osób w Hot Spotcie</option>
+        <option value="everyone">Dla każdego na mapie</option>
+      </select>
 
       <label for="hs-description">Treść wiadomości po otwarciu Hot Spotu:</label>
       <textarea id="hs-description" rows="4" placeholder="Pełna treść zadania, fabuły lub wskazówki..."></textarea>
@@ -266,7 +272,7 @@
         </div>
       </div>
 
-      <label for="hs-code">Kod awaryjny (wpisanie JD przełącza na konto administratora):</label>
+      <label for="hs-code">Kod awaryjny:</label>
       <div class="code-row">
         <input type="text" id="hs-code" placeholder="Np. X7K9M2" style="text-transform:uppercase;" />
         <button type="button" class="btn-gen" onclick="generatePasswordForHotspot()">Generuj</button>
@@ -292,11 +298,11 @@
     </div>
   </div>
 
-  <!-- MODAL KODU AWARYJNEGO (ORAZ KODU JD DLA ADMINA) -->
+  <!-- MODAL KODU AWARYJNEGO -->
   <div class="modal-overlay" id="code-modal">
     <div class="modal-card">
-      <h3>Kod Hot Spotu / kod dostępu</h3>
-      <p style="font-size:0.85rem; color:#9ca3af;">Wpisz kod Hot Spotu lub wpisz <b>JD</b>, aby przelogować na konto administratora:</p>
+      <h3>Kod Hot Spotu</h3>
+      <p style="font-size:0.85rem; color:#9ca3af;">Wpisz kod otrzymany od organizatora:</p>
       <input type="text" id="manual-code-input" placeholder="Wpisz kod..." style="margin-top:10px; text-transform:uppercase;" />
       <div class="modal-footer">
         <button type="button" class="btn-small" onclick="closeModal('code-modal')">Anuluj</button>
