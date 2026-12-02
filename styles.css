@@ -33,9 +33,9 @@ body, html { height: 100%; width: 100%; overflow: hidden; background: #0b1120; c
 }
 
 .login-card {
-  position: relative; z-index: 1; width: 100%; max-width: 440px;
-  background: rgba(15, 23, 42, 0.92); backdrop-filter: blur(14px);
-  border: 1px solid rgba(148, 163, 184, 0.24); border-radius: 22px;
+  position: relative; z-index: 1; width: 100%; max-width: 450px;
+  background: rgba(15, 23, 42, 0.93); backdrop-filter: blur(14px);
+  border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 22px;
   padding: 24px 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
 }
 .login-tag {
@@ -46,27 +46,56 @@ body, html { height: 100%; width: 100%; overflow: hidden; background: #0b1120; c
 }
 #start-screen h1 { font-size: 2.1rem; margin-bottom: 8px; letter-spacing: 0.8px; color: #f8fafc; }
 #start-screen h1 span { color: #34d399; }
-#start-screen p { color: #cbd5e1; max-width: 370px; margin: 0 auto 16px; line-height: 1.45; font-size: 0.92rem; }
+#start-screen p { color: #cbd5e1; max-width: 380px; margin: 0 auto 16px; line-height: 1.45; font-size: 0.92rem; }
 
 .input-group { width: 100%; margin: 0 auto 12px; text-align: left; }
 .input-label { display: block; font-size: 0.82rem; font-weight: 600; color: #94a3b8; margin-bottom: 6px; }
 
-.avatar-picker-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* WYRAŹNE WYRÓŻNIENIE WYBRANEJ IKONY */
+.avatar-header-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.selected-avatar-badge {
+  font-size: 0.76rem; font-weight: 800; color: #022c22; background: #34d399;
+  padding: 3px 10px; border-radius: 999px;
+}
+.avatar-picker-row {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  background: rgba(2, 6, 23, 0.55); border: 1px solid #334155; border-radius: 14px; padding: 10px;
+}
+.selected-avatar-stage {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px;
+}
+.avatar-preview-hero {
+  width: 54px; height: 54px; border-radius: 50%; object-fit: cover;
+  border: 3px solid #34d399; box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.25); background: #0f172a;
+}
+.selected-check-pill {
+  font-size: 0.64rem; font-weight: 900; letter-spacing: 0.4px;
+  color: #34d399; background: rgba(16, 185, 129, 0.16); padding: 1px 6px; border-radius: 999px;
+}
 .avatar-presets { display: flex; gap: 7px; flex-wrap: wrap; }
 .avatar-preset-btn {
-  width: 40px; height: 40px; border-radius: 50%; padding: 2px;
-  border: 2px solid #334155; background: #0f172a; cursor: pointer; overflow: hidden;
+  position: relative; width: 44px; height: 44px; border-radius: 50%; padding: 2px;
+  border: 2px solid #334155; background: #0f172a; cursor: pointer; overflow: visible;
+  opacity: 0.75; transition: transform 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
 }
 .avatar-preset-btn img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
-.avatar-preset-btn.active { border-color: #34d399; }
+.avatar-preset-btn.active {
+  border: 3px solid #34d399; opacity: 1; transform: scale(1.1);
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.28);
+}
+.avatar-preset-btn.active::after {
+  content: "✓"; position: absolute; right: -3px; bottom: -3px;
+  width: 17px; height: 17px; border-radius: 50%;
+  background: #10b981; color: #022c22; font-size: 0.7rem; font-weight: 900;
+  display: flex; align-items: center; justify-content: center; border: 2px solid #0f172a;
+}
 .avatar-upload-label {
   display: inline-flex; align-items: center; gap: 6px; padding: 8px 11px;
-  border-radius: 10px; background: #1e293b; border: 1px solid #334155;
+  border-radius: 10px; background: #1e293b; border: 1px solid #475569;
   color: #e2e8f0; font-size: 0.8rem; font-weight: 700; cursor: pointer;
 }
-.avatar-preview-mini {
-  width: 40px; height: 40px; border-radius: 50%; object-fit: cover;
-  border: 2px solid #34d399; background: #0f172a;
+.avatar-upload-label.custom-active {
+  border-color: #34d399; color: #6ee7b7; background: rgba(16, 185, 129, 0.14);
 }
 
 /* ZGODY NA LOKALIZACJĘ I POWIADOMIENIA */
@@ -118,42 +147,9 @@ input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; margi
 
 #map { height: 100%; width: 100%; z-index: 1; }
 
-/* WYRAŹNE POWIADOMIENIE ZE STRONY (HOT SPOT + OGŁOSZENIE ADMINA) */
-#page-alert-popup {
-  display: none; position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
-  width: calc(100% - 24px); max-width: 480px; z-index: 2500;
-  background: rgba(15, 23, 42, 0.98); border: 2px solid #34d399; border-radius: 18px;
-  padding: 14px 16px; box-shadow: 0 18px 45px rgba(0, 0, 0, 0.75);
-}
-#page-alert-popup.announcement-mode {
-  border-color: #60a5fa;
-  background: rgba(15, 23, 42, 0.98);
-}
-.page-alert-header {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;
-}
-#page-alert-popup h4 { font-size: 1.05rem; color: #f8fafc; margin-bottom: 4px; }
-#page-alert-popup p { font-size: 0.9rem; color: #e2e8f0; line-height: 1.45; }
-.page-alert-actions { display: flex; gap: 8px; margin-top: 12px; }
-.page-alert-actions:empty { display: none; }
-
-/* OGŁOSZENIE ADMINISTRATORA (STAŁY BANER) */
-#announcement-banner {
-  display: none; position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
-  width: calc(100% - 24px); max-width: 560px; z-index: 1500;
-  background: rgba(30, 58, 138, 0.96); border: 1px solid #60a5fa; border-radius: 15px;
-  padding: 12px 14px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
-  align-items: center; justify-content: space-between; gap: 10px;
-}
-.announcement-tag {
-  display: inline-flex; align-items: center; gap: 6px; font-size: 0.74rem; font-weight: 800;
-  color: #bfdbfe; text-transform: uppercase; margin-bottom: 3px;
-}
-.announcement-body p { font-size: 0.92rem; color: #ffffff; font-weight: 600; line-height: 1.38; }
-
-/* POWIADOMIENIE HOT SPOTU */
+/* POWIADOMIENIE HOT SPOTU NA DOLE EKRANU */
 #hotspot-toast {
-  display: none; position: fixed; left: 12px; right: 12px; bottom: 196px; z-index: 1150;
+  display: none; position: fixed; left: 12px; right: 12px; bottom: 176px; z-index: 1150;
   max-width: 540px; margin: 0 auto;
   background: rgba(15, 23, 42, 0.97); border: 1px solid #10b981; border-radius: 16px;
   padding: 12px 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
@@ -212,9 +208,9 @@ input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; margi
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65); overflow: hidden;
 }
 
-/* SWOBODNIE PRZESUWANE OKNO UCZESTNIKÓW (TYLKO DLA ADMINA) */
+/* SWOBODNIE PRZESUWANE OKNO UCZESTNIKÓW I DRUŻYN */
 #admin-participants-panel {
-  display: none; position: fixed; top: 14px; right: 14px; width: 355px;
+  display: none; position: fixed; top: 14px; right: 14px; width: 365px;
   max-width: calc(100vw - 24px); max-height: calc(100vh - 28px); z-index: 1210;
   background: rgba(15, 23, 42, 0.97); backdrop-filter: blur(12px);
   border: 1px solid rgba(96, 165, 250, 0.55); border-radius: 16px;
@@ -222,7 +218,13 @@ input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; margi
   flex-direction: column;
 }
 #admin-participants-panel.collapsed #admin-participants-body { display: none; }
-#admin-participants-body { padding: 10px 12px; overflow-y: auto; max-height: 68vh; }
+#admin-participants-body { padding: 10px 12px; overflow-y: auto; max-height: 70vh; }
+
+.drag-hint-banner {
+  font-size: 0.75rem; color: #93c5fd; background: rgba(59, 130, 246, 0.12);
+  border: 1px dashed rgba(96, 165, 250, 0.4); border-radius: 9px;
+  padding: 6px 8px; margin-bottom: 9px; text-align: center;
+}
 
 .admin-header-bar {
   display: flex; justify-content: space-between; align-items: center; gap: 6px;
@@ -246,32 +248,57 @@ input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; margi
 .visibility-box select { width: auto; min-width: 140px; padding: 6px 9px; font-size: 0.82rem; }
 
 .admin-grid-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.announcement-sender { margin-top: 12px; padding-top: 10px; border-top: 1px solid #334155; }
-.announcement-sender label { display: block; font-size: 0.78rem; color: #cbd5e1; font-weight: 700; margin-bottom: 6px; }
-.announcement-row { display: flex; gap: 6px; }
 
-/* GRUPY DRUŻYN W OKNIE UCZESTNIKÓW */
-.team-group-card {
-  background: rgba(2, 6, 23, 0.72); border: 1px solid #334155; border-radius: 12px;
-  padding: 9px 10px; margin-bottom: 10px;
+/* STREFY DRUŻYN DO PRZECIĄGANIA (CLICK & DRAG) */
+.team-dropzone-card {
+  background: rgba(2, 6, 23, 0.72); border: 1px dashed #475569; border-radius: 12px;
+  padding: 9px 10px; margin-bottom: 10px; transition: border-color 0.14s ease, background 0.14s ease;
+}
+.team-dropzone-card.drag-over {
+  border: 2px dashed #34d399; background: rgba(16, 185, 129, 0.14);
 }
 .team-group-header {
   display: flex; align-items: center; justify-content: space-between; gap: 6px;
   padding-bottom: 6px; margin-bottom: 8px; border-bottom: 1px solid #1e293b;
 }
 .team-group-title { font-size: 0.84rem; font-weight: 800; color: #93c5fd; }
+.team-code-chip {
+  font-family: monospace; font-size: 0.72rem; font-weight: 800;
+  color: #6ee7b7; background: rgba(16, 185, 129, 0.14); padding: 2px 6px; border-radius: 6px;
+}
 .team-group-count { font-size: 0.74rem; color: #94a3b8; font-weight: 700; }
-.participant-row-card {
-  background: #0f172a; border: 1px solid #1e293b; border-radius: 10px;
-  padding: 7px 9px; margin-bottom: 7px;
+
+.participant-drag-card {
+  background: #0f172a; border: 1px solid #334155; border-radius: 10px;
+  padding: 7px 9px; margin-bottom: 7px; cursor: grab; user-select: none;
 }
-.participant-row-card:last-child { margin-bottom: 0; }
+.participant-drag-card:last-child { margin-bottom: 0; }
+.participant-drag-card:active { cursor: grabbing; }
+.participant-drag-card.dragging { opacity: 0.45; border-color: #34d399; }
 .participant-controls-row {
-  display: flex; align-items: center; gap: 5px; margin-top: 6px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 5px; margin-top: 6px;
 }
-.participant-team-select {
-  flex: 1; min-width: 0; padding: 5px 8px; font-size: 0.76rem; border-radius: 8px;
+
+/* SZYBKIE MASOWE USUWANIE W KREATORZE HOT SPOTÓW */
+.bulk-delete-box {
+  background: rgba(2, 6, 23, 0.65); border: 1px solid #334155; border-radius: 12px;
+  padding: 10px 12px;
 }
+.bulk-delete-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 0.8rem; font-weight: 700; color: #cbd5e1; margin-bottom: 8px;
+}
+.select-all-label {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem;
+  color: #fca5a5; cursor: pointer; margin: 0;
+}
+.bulk-delete-list { max-height: 210px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.bulk-delete-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: #0f172a; border: 1px solid #1e293b; border-radius: 9px; padding: 7px 10px;
+  font-size: 0.84rem;
+}
+.bulk-delete-row label { display: flex; align-items: center; gap: 8px; margin: 0; cursor: pointer; flex: 1; }
 
 .btn-accent { background: #10b981; color: #022c22; border: none; padding: 9px 10px; border-radius: 10px; cursor: pointer; font-size: 0.82rem; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
 .btn-danger { background: #991b1b; color: #fecaca; border: none; padding: 9px 10px; border-radius: 10px; cursor: pointer; font-size: 0.82rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
@@ -286,18 +313,18 @@ input[type="range"] { width: 100%; accent-color: #10b981; cursor: pointer; margi
   .hud-actions { grid-template-columns: repeat(2, 1fr); }
 }
 
-/* KOD ZAPROSZENIA W KONCIE GRACZA */
+/* KOD DRUŻYNY W KONCIE GRACZA */
 .invite-code-box {
   background: rgba(2, 6, 23, 0.75); border: 1px solid #334155; border-radius: 12px;
-  padding: 10px 12px; margin-bottom: 10px;
+  padding: 10px 12px; margin-bottom: 12px;
 }
-.invite-code-label { font-size: 0.78rem; color: #94a3b8; margin-bottom: 6px; }
+.invite-code-label { font-size: 0.78rem; color: #94a3b8; margin-bottom: 4px; }
 .invite-code-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .invite-code-value {
-  font-family: monospace; font-size: 1.15rem; font-weight: 800; letter-spacing: 2px;
+  display: inline-block; font-family: monospace; font-size: 1.15rem; font-weight: 800; letter-spacing: 2px;
   color: #34d399; background: #0f172a; padding: 5px 10px; border-radius: 8px; border: 1px solid #1e293b;
 }
-.team-membership-info { font-size: 0.8rem; color: #bfdbfe; margin-top: 7px; font-weight: 600; }
+.team-membership-info { font-size: 0.86rem; color: #bfdbfe; font-weight: 700; }
 
 /* MODALE */
 .modal-overlay {
