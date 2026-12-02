@@ -8,6 +8,10 @@
       ".read": true,
       ".write": true
     },
+    "announcement": {
+      ".read": true,
+      ".write": true
+    },
     "players": {
       ".read": true,
       "$teamId": {
