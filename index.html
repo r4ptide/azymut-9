@@ -77,7 +77,7 @@
 
   <!-- ================= GŁÓWNY EKRAN GRY I MAPY ================= -->
   <main id="gameScreen" class="game-screen hidden">
-    <!-- PASEK GÓRNY GRACZA (bez wylogowania i panelu admina) -->
+    <!-- PASEK GÓRNY GRACZA -->
     <header id="playerTopBar" class="map-top-bar">
       <div style="width: 44px;"></div>
 
@@ -92,6 +92,12 @@
     <!-- KONTENER MAPY -->
     <div class="map-wrapper">
       <div id="map"></div>
+    </div>
+
+    <!-- BANER TRYBU SPAWNOWANIA PRZEDMIOTU -->
+    <div id="spawn-mode-banner" class="spawn-mode-banner" style="display:none;">
+      <span>📍 Kliknij na mapie, aby umieścić przedmiot: <strong id="spawn-mode-item-name">Przedmiot</strong></span>
+      <button type="button" class="btn-danger btn-xs" onclick="cancelItemSpawnMode()">Anuluj</button>
     </div>
 
     <!-- PASEK PRZEJMOWANIA CTF -->
@@ -118,7 +124,7 @@
       </div>
     </div>
 
-    <!-- ================= PANELE ORGANIZATORA (UKŁAD OBOK SIEBIE, RESKALOWALNE) ================= -->
+    <!-- ================= PANELE ORGANIZATORA ================= -->
     <!-- PANEL 1: KREATOR HOT SPOTÓW -->
     <aside id="admin-hud" class="floating-admin-panel" style="display:none; top: 12px; left: 12px;">
       <div id="admin-drag-handle" class="floating-panel-header">
@@ -177,7 +183,7 @@
       <div id="admin-leaderboard-content" class="floating-panel-body ranking-scroll" style="max-height:450px;"></div>
     </aside>
 
-    <!-- PANEL 3: UCZESTNICY I DRUŻYNY (SZERSZY I NIŻSZY) -->
+    <!-- PANEL 3: UCZESTNICY I DRUŻYNY -->
     <aside id="admin-participants-panel" class="floating-admin-panel" style="display:none; top: 12px; left: 636px; width: 380px;">
       <div id="participants-drag-handle" class="floating-panel-header">
         <div class="floating-panel-title">
@@ -215,35 +221,33 @@
           <div id="itemPreviewDesc" class="item-preview-desc">kompas stworzony od boga dla człowieka</div>
         </div>
 
-        <button id="spawnItemBtn" type="button" class="btn-primary btn-sm">Zespawnuj przedmiot</button>
-        <p class="hint-text" style="margin-top:6px;">Po kliknięciu kliknij na mapie, aby zespawnować przedmiot.</p>
+        <button id="spawnItemBtn" type="button" class="btn-primary btn-sm" onclick="startItemSpawnMode()">Zespawnuj przedmiot</button>
+        <p class="hint-text" style="margin-top:6px;">Po kliknięciu kliknij na mapie, aby umieścić przedmiot.</p>
         <div id="spawned-items-list" class="bulk-delete-list" style="margin-top:6px;"></div>
       </div>
     </aside>
 
-    <!-- ================= PANEL LISTY WSZYSTKICH PUNKTÓW (PRAWY BOK W TRYBIE ZARZĄDZANIA) ================= -->
-    <aside id="manage-hotspots-sidebar" class="floating-admin-panel hidden" style="display:none; top: 12px; right: 12px; width: 340px; z-index: 1100;">
-      <div class="floating-panel-header">
+    <!-- ================= STAŁY PANEL BOCZNY: LISTA WSZYSTKICH PUNKTÓW ================= -->
+    <aside id="manage-hotspots-sidebar" class="fixed-right-sidebar hidden" style="display:none;">
+      <div class="fixed-sidebar-header">
         <div class="floating-panel-title">
-          <strong>Zarządzanie Hot Spotami</strong>
+          <strong>Lista wszystkich punktów (<span id="sidebar-hs-total">0</span>)</strong>
         </div>
-        <div class="floating-panel-controls">
-          <button type="button" class="panel-mini-btn danger" onclick="toggleManageHotspotsSidebar()">✕</button>
-        </div>
+        <button type="button" class="btn-secondary btn-sm" style="width:auto; padding:8px 14px;" onclick="toggleManageHotspotsSidebar()">← Powrót do paneli</button>
       </div>
-      <div class="floating-panel-body" style="max-height: 520px;">
-        <div class="bulk-delete-header" style="margin-bottom:8px;">
-          <label class="checkbox-inline">
+      <div class="fixed-sidebar-body">
+        <div class="bulk-delete-header" style="margin-bottom:12px;">
+          <label class="checkbox-inline" style="font-size:14px;">
             <input id="select-all-hs-checkbox" type="checkbox" onchange="toggleSelectAllHotspotsForDelete(this.checked)" />
             <span>Zaznacz wszystkie (<span id="selected-hs-delete-count">0</span>)</span>
           </label>
-          <button type="button" class="btn-danger btn-xs" onclick="deleteSelectedHotspotsFromCreator()">Usuń zaznaczone</button>
+          <button type="button" class="btn-danger btn-sm" style="width:auto; padding:8px 14px;" onclick="deleteSelectedHotspotsFromCreator()">Usuń zaznaczone</button>
         </div>
-        <div id="hotspots-list-container"></div>
+        <div id="hotspots-list-container" class="sidebar-hs-list"></div>
       </div>
     </aside>
 
-    <!-- ================= ZWIJANY PANEL GRACZA POD MAPĄ (90% PRZEŹROCZYSTOŚĆ) ================= -->
+    <!-- ================= ZWIJANY PANEL GRACZA POD MAPĄ ================= -->
     <section id="playerDock" class="player-dock" aria-label="Panel gracza">
       <div class="dock-header">
         <button id="openAccountBtn" class="player-identity" type="button" title="Kliknij, aby zmienić zdjęcie profilowe lub drużynę">
@@ -252,12 +256,7 @@
           </div>
           <div class="identity-text">
             <div id="hudPlayerName" class="player-name">Adam</div>
-            <!-- Pasek życia 10/10 oraz ekwipunek -->
             <div class="player-status-hud-row">
-              <div class="hud-health-wrap" title="Życie: 10/10">
-                <span class="hud-health-label">HP 10/10</span>
-                <div class="hud-health-bar"><div class="hud-health-fill" style="width: 100%;"></div></div>
-              </div>
               <div class="hud-inventory-slot" title="Ekwipunek (puste miejsce)">🎒 [Puste]</div>
             </div>
             <div id="hudTeamName" class="player-team">Brak drużyny • Zmień profil</div>
@@ -366,7 +365,6 @@
         <button class="modal-close" data-close="accountModal" type="button">&times;</button>
       </div>
 
-      <!-- ZDJĘCIE PROFILOWE W PANELU KONTA -->
       <div class="avatar-picker-card" style="margin-bottom:12px;">
         <div class="avatar-preview-row">
           <img id="account-avatar-preview" class="avatar-preview-img" src="" alt="Zdjęcie profilowe" />
@@ -382,7 +380,6 @@
         <div id="account-avatar-presets" class="avatar-presets-row"></div>
       </div>
 
-      <!-- ZMIANA NICKU -->
       <div class="stack-form" style="margin-bottom:12px;">
         <label class="field-label" for="edit-team-nick-input">Twój pseudonim</label>
         <div class="inline-row">
@@ -469,109 +466,107 @@
     </div>
   </div>
 
-  <!-- ================= MODAL: EDYCJA HOT SPOTU (ADMIN) ================= -->
-  <div id="edit-hotspot-modal" class="modal-backdrop hidden">
-    <div class="modal-card modal-card-scroll" style="max-width:480px;">
-      <div class="modal-header">
-        <h2 id="edit-hs-title">Edycja Hot Spotu</h2>
-        <button class="modal-close" data-close="edit-hotspot-modal" type="button">&times;</button>
+  <!-- ================= STAŁY PANEL BOCZNY: EDYCJA HOT SPOTU (ADMIN) ================= -->
+  <aside id="edit-hotspot-modal" class="fixed-right-sidebar hidden" style="display:none;">
+    <div class="fixed-sidebar-header">
+      <h2 id="edit-hs-title" style="margin:0; font-size:20px;">Edycja Hot Spotu</h2>
+      <button type="button" class="btn-secondary btn-md" style="width:auto;" onclick="closeHotspotEditorSidebar()">✕ Zamknij</button>
+    </div>
+
+    <div class="fixed-sidebar-body stack-form">
+      <div id="edit-hs-coords" class="hint-text" style="font-size:13px;"></div>
+
+      <label class="field-label" for="hs-name">Nazwa punktu (wyświetlana na środku koła)</label>
+      <input id="hs-name" type="text" placeholder="np. Baza Alfa" />
+
+      <div class="inline-row">
+        <div style="flex:1;">
+          <label class="field-label" for="hs-color">Kolor strefy</label>
+          <input id="hs-color" type="color" value="#10b981" onchange="previewHotspotStyle()" style="width:100%; height:48px; border-radius:12px; border:1px solid var(--border-subtle); background:var(--bg-deep);" />
+        </div>
+        <div style="flex:1;">
+          <label class="field-label" for="hs-visibility">Widoczność strefy</label>
+          <select id="hs-visibility" class="select-input">
+            <option value="all">Widoczna dla wszystkich</option>
+            <option value="inside_only">Tylko po wejściu do środka</option>
+          </select>
+        </div>
       </div>
 
-      <div class="stack-form">
-        <div id="edit-hs-coords" class="hint-text"></div>
+      <label class="field-label" for="hs-radius">Promień strefy: <strong id="hs-radius-label">30 m</strong></label>
+      <div class="inline-row" style="align-items:center;">
+        <input id="hs-radius" type="range" min="5" max="500" value="30" oninput="syncRadiusFromSlider()" />
+        <input id="hs-radius-input" type="number" min="5" max="2000" value="30" oninput="syncRadiusFromInput()" style="width:94px;" />
+      </div>
 
-        <label class="field-label" for="hs-name">Nazwa punktu (wyświetlana na środku koła)</label>
-        <input id="hs-name" type="text" placeholder="np. Baza Alfa" />
+      <label class="field-label" for="hs-code">Tajny kod punktu</label>
+      <div class="inline-row">
+        <input id="hs-code" type="text" placeholder="Kod..." />
+        <button type="button" class="btn-secondary btn-md" style="width:auto; margin:0;" onclick="generatePasswordForHotspot()">Losuj kod</button>
+      </div>
 
+      <label class="field-label" for="hs-description">Opis / zagadka po wejściu</label>
+      <textarea id="hs-description" class="admin-textarea" rows="3" placeholder="Treść zadania w terenie..."></textarea>
+
+      <label class="field-label" for="hs-media-url">Link do obrazu / YouTube lub plik</label>
+      <input id="hs-media-url" type="text" placeholder="https://..." oninput="handleHotspotMediaUrlInput()" />
+      <input id="hs-media-file" type="file" accept="image/*,video/*" onchange="handleHotspotMediaFile(event)" />
+      <div id="hs-media-preview-wrap" style="display:none;">
+        <div id="hs-media-preview-container"></div>
+        <button type="button" class="btn-danger btn-md" style="margin-top:8px;" onclick="clearHotspotMedia()">Usuń załącznik</button>
+      </div>
+
+      <div class="modal-divider"></div>
+
+      <!-- TRYB PUNKTU -->
+      <label class="field-label" for="hs-mode-select">Tryb punktu</label>
+      <select id="hs-mode-select" class="select-input" onchange="toggleHotspotModeUI()">
+        <option value="standard">Standardowy (zwykły hotspot)</option>
+        <option value="koth">KOTH (punkty za przebywanie)</option>
+        <option value="ctf">CTF (przejmowanie punktu)</option>
+      </select>
+
+      <div id="hs-koth-settings" style="display:none; padding-left:12px; margin-top:8px;">
         <div class="inline-row">
           <div style="flex:1;">
-            <label class="field-label" for="hs-color">Kolor strefy</label>
-            <input id="hs-color" type="color" value="#10b981" onchange="previewHotspotStyle()" style="width:100%; height:42px; border-radius:10px; border:1px solid var(--border-subtle); background:var(--bg-deep);" />
+            <label class="field-label" for="hs-koth-pps">Pkt / sekundę</label>
+            <input id="hs-koth-pps" type="number" min="1" value="1" />
           </div>
           <div style="flex:1;">
-            <label class="field-label" for="hs-visibility">Widoczność strefy</label>
-            <select id="hs-visibility" class="select-input">
-              <option value="all">Widoczna dla wszystkich</option>
-              <option value="inside_only">Tylko po wejściu do środka</option>
-            </select>
+            <label class="field-label" for="hs-koth-bonus">Bonus za członka druż.</label>
+            <input id="hs-koth-bonus" type="number" min="0" value="1" />
           </div>
         </div>
+      </div>
 
-        <label class="field-label" for="hs-radius">Promień strefy: <strong id="hs-radius-label">30 m</strong></label>
-        <div class="inline-row" style="align-items:center;">
-          <input id="hs-radius" type="range" min="5" max="500" value="30" oninput="syncRadiusFromSlider()" />
-          <input id="hs-radius-input" type="number" min="5" max="2000" value="30" oninput="syncRadiusFromInput()" style="width:84px;" />
-        </div>
-
-        <label class="field-label" for="hs-code">Tajny kod punktu</label>
-        <div class="inline-row">
-          <input id="hs-code" type="text" placeholder="Kod..." />
-          <button type="button" class="btn-secondary" style="width:auto; margin:0;" onclick="generatePasswordForHotspot()">Losuj</button>
-        </div>
-
-        <label class="field-label" for="hs-description">Opis / zagadka po wejściu</label>
-        <input id="hs-description" type="text" placeholder="Treść zadania w terenie..." />
-
-        <label class="field-label" for="hs-media-url">Link do obrazu / YouTube lub plik</label>
-        <input id="hs-media-url" type="text" placeholder="https://..." oninput="handleHotspotMediaUrlInput()" />
-        <input id="hs-media-file" type="file" accept="image/*,video/*" onchange="handleHotspotMediaFile(event)" />
-        <div id="hs-media-preview-wrap" style="display:none;">
-          <div id="hs-media-preview-container"></div>
-          <button type="button" class="btn-danger btn-xs" style="margin-top:6px;" onclick="clearHotspotMedia()">Usuń załącznik</button>
-        </div>
-
-        <div class="modal-divider"></div>
-
-        <!-- TRYB PUNKTU (LISTA WYSUWANA ZAMIAST CHECKBOXÓW) -->
-        <label class="field-label" for="hs-mode-select">Tryb punktu</label>
-        <select id="hs-mode-select" class="select-input" onchange="toggleHotspotModeUI()">
-          <option value="standard">Standardowy (zwykły hotspot)</option>
-          <option value="koth">KOTH (punkty za przebywanie)</option>
-          <option value="ctf">CTF (przejmowanie punktu)</option>
+      <div id="hs-ctf-settings" style="display:none; padding-left:12px; margin-top:8px;">
+        <label class="field-label" for="hs-ctf-points">Punkty za przejęcie</label>
+        <input id="hs-ctf-points" type="number" min="0" value="50" />
+        
+        <label class="field-label" for="hs-ctf-interval" style="margin-top:8px;">Przyznawanie punktów cyklicznie</label>
+        <select id="hs-ctf-interval" class="select-input">
+          <option value="sec">Co 1 sekundę</option>
+          <option value="10sec">Co 10 sekund</option>
+          <option value="min">Co 1 minutę</option>
+          <option value="5min">Co 5 minut</option>
         </select>
 
-        <div id="hs-koth-settings" style="display:none; padding-left:12px; margin-top:6px;">
-          <div class="inline-row">
-            <div style="flex:1;">
-              <label class="field-label" for="hs-koth-pps">Pkt / sekundę</label>
-              <input id="hs-koth-pps" type="number" min="1" value="1" />
-            </div>
-            <div style="flex:1;">
-              <label class="field-label" for="hs-koth-bonus">Bonus za członka druż.</label>
-              <input id="hs-koth-bonus" type="number" min="0" value="1" />
-            </div>
-          </div>
-        </div>
-
-        <div id="hs-ctf-settings" style="display:none; padding-left:12px; margin-top:6px;">
-          <label class="field-label" for="hs-ctf-points">Punkty za przejęcie</label>
-          <input id="hs-ctf-points" type="number" min="0" value="50" />
-          
-          <label class="field-label" for="hs-ctf-interval" style="margin-top:6px;">Przyznawanie punktów cyklicznie</label>
-          <select id="hs-ctf-interval" class="select-input select-sm">
-            <option value="sec">Co 1 sekundę</option>
-            <option value="10sec">Co 10 sekund</option>
-            <option value="min">Co 1 minutę</option>
-            <option value="5min">Co 5 minut</option>
-          </select>
-
-          <div class="inline-row" style="margin-top:6px; align-items:center; justify-content:space-between;">
-            <span class="hint-text">Obecny właściciel: <strong id="hs-ctf-owner-status">Neutralny</strong></span>
-            <button type="button" class="btn-secondary btn-xs" onclick="resetCtfOwnerInEditor()">Resetuj właściciela</button>
-          </div>
-        </div>
-
-        <input id="hs-order" type="hidden" value="1" />
-        <input id="hs-lat" type="hidden" />
-        <input id="hs-lng" type="hidden" />
-
-        <div class="inline-row" style="margin-top: 10px;">
-          <button type="button" class="btn-primary" style="flex: 2;" onclick="saveEditedHotspot()">Zapisz zmiany Hot Spotu</button>
-          <button type="button" class="btn-danger" style="flex: 1;" onclick="deleteCurrentHotspotFromEditor()">Usuń hotspot</button>
+        <div class="inline-row" style="margin-top:10px; align-items:center; justify-content:space-between;">
+          <span class="hint-text" style="font-size:13px;">Obecny właściciel: <strong id="hs-ctf-owner-status">Neutralny</strong></span>
+          <button type="button" class="btn-secondary btn-md" style="width:auto;" onclick="resetCtfOwnerInEditor()">Resetuj właściciela</button>
         </div>
       </div>
+
+      <input id="hs-order" type="hidden" value="1" />
+      <input id="hs-lat" type="hidden" />
+      <input id="hs-lng" type="hidden" />
+
+      <div class="editor-bottom-actions">
+        <button type="button" class="btn-primary btn-lg" onclick="saveEditedHotspot()">💾 Zapisz zmiany Hot Spotu</button>
+        <button type="button" class="btn-danger btn-lg" onclick="deleteCurrentHotspotFromEditor()">🗑 Usuń hotspot</button>
+      </div>
     </div>
-  </div>
+  </aside>
 
   <script
     src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
