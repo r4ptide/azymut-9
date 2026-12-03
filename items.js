@@ -13,6 +13,7 @@ let mapInstance = null;
 let isAdminMode = false;
 let spawnedItems = [];
 const itemMarkers = new Map();
+let awaitingItemMapClick = false;
 
 function escapeHtml(text) {
   return String(text || "")
@@ -165,27 +166,42 @@ window.AzymutItems = {
       spawnBtn.dataset.bound = "1";
       spawnBtn.addEventListener("click", () => {
         if (!mapInstance) return;
-        const selectedId = selectEl ? selectEl.value : ITEM_CATALOG[0].id;
-        const template = ITEM_CATALOG.find((i) => i.id === selectedId) || ITEM_CATALOG[0];
-        const center = mapInstance.getCenter();
+        
+        // Zamiast spawnować na środku, czekamy na kliknięcie na mapę tak jak przy hotspotach
+        awaitingItemMapClick = true;
+        if (mapInstance.getContainer()) {
+          mapInstance.getContainer().style.cursor = 'crosshair';
+        }
 
-        const newRef = push(ref(db, "spawned_items"));
-        const payload = {
-          catalogId: template.id,
-          name: template.name,
-          description: template.description,
-          lat: center.lat,
-          lng: center.lng,
-          createdAt: Date.now()
-        };
+        mapInstance.off('click');
+        mapInstance.once('click', (e) => {
+          if (!awaitingItemMapClick) return;
+          awaitingItemMapClick = false;
+          if (mapInstance.getContainer()) {
+            mapInstance.getContainer().style.cursor = '';
+          }
 
-        set(newRef, payload)
-          .then(() => {
-            if (typeof options.onSpawned === "function") {
-              options.onSpawned({ id: newRef.key, ...payload });
-            }
-          })
-          .catch(() => {});
+          const selectedId = selectEl ? selectEl.value : ITEM_CATALOG[0].id;
+          const template = ITEM_CATALOG.find((i) => i.id === selectedId) || ITEM_CATALOG[0];
+
+          const newRef = push(ref(db, "spawned_items"));
+          const payload = {
+            catalogId: template.id,
+            name: template.name,
+            description: template.description,
+            lat: e.latlng.lat,
+            lng: e.latlng.lng,
+            createdAt: Date.now()
+          };
+
+          set(newRef, payload)
+            .then(() => {
+              if (typeof options.onSpawned === "function") {
+                options.onSpawned({ id: newRef.key, ...payload });
+              }
+            })
+            .catch(() => {});
+        });
       });
     }
   },
