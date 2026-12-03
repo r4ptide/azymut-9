@@ -112,10 +112,34 @@ function setElementVisible(el, visible, displayMode = 'block') {
   if (!el) return;
   if (visible) {
     el.classList.remove('hidden');
-    if (el.style.display === 'none') el.style.display = displayMode;
+    el.style.display = displayMode;
   } else {
     el.classList.add('hidden');
     el.style.display = 'none';
+  }
+}
+
+function setJoinError(msg = '') {
+  const errEl = byId('joinErrorMsg');
+  if (!errEl) return;
+  if (msg) {
+    errEl.textContent = msg;
+    errEl.classList.remove('hidden');
+  } else {
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
+  }
+}
+
+function setAdminLoginError(msg = '') {
+  const errEl = byId('adminLoginErrorMsg');
+  if (!errEl) return;
+  if (msg) {
+    errEl.textContent = msg;
+    errEl.classList.remove('hidden');
+  } else {
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
   }
 }
 
@@ -192,15 +216,16 @@ function showStatusFlashToast(message, durationMs = 3000) {
     }, durationMs);
   }
 
-  // Obsługa nowego globalNoticePill z drugiego kodu
   const pill = byId('globalNoticePill');
   const pillText = byId('globalNoticeText');
   if (pill && pillText) {
     pillText.textContent = message;
     pill.classList.remove('hidden');
+    pill.style.display = 'flex';
     if (flashToastTimeout) clearTimeout(flashToastTimeout);
     flashToastTimeout = setTimeout(() => {
       pill.classList.add('hidden');
+      pill.style.display = 'none';
     }, durationMs);
   }
 }
@@ -269,7 +294,7 @@ function clearTeamSession() {
   localStorage.removeItem(SESSION_STORAGE_KEY);
 }
 
-// ================= DOCK GRACZA (Z KODU 2) =================
+// ================= DOCK GRACZA =================
 function applyDockState(collapsed) {
   isDockCollapsed = Boolean(collapsed);
   localStorage.setItem('azymut_dock_collapsed', isDockCollapsed ? '1' : '0');
@@ -415,7 +440,7 @@ function applyAvatarSelection(nextSrc, nextLabel, isCustom) {
   renderAvatarPicker();
 
   const hudAvatar = byId('hud-team-avatar', 'hudPlayerAvatar');
-  if (hudAvatar) hudAvatar.src = teamAvatar;
+  if (hudAvatar && hudAvatar.tagName === 'IMG') hudAvatar.src = teamAvatar;
   if (currentLat !== null && currentLng !== null) {
     updateUserMapMarker(currentLat, currentLng, currentAccuracy);
     if (playerName) syncPlayerLocationToFirebase(currentLat, currentLng, currentAccuracy);
@@ -554,8 +579,10 @@ function centerMapOnceOnCurrentLocation() {
   }
   if (!navigator.geolocation) {
     setGpsStatus('Brak GPS', 'error');
+    showStatusFlashToast('Przeglądarka nie obsługuje GPS — mapa pozostaje aktywna.');
     return;
   }
+  setGpsStatus('Pobieranie lokalizacji', 'normal');
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       geoGranted = true;
@@ -569,7 +596,10 @@ function centerMapOnceOnCurrentLocation() {
       updatePlayerHUD();
       evaluateHotspotZones();
     },
-    () => setGpsStatus('Błąd GPS', 'error'),
+    () => {
+      setGpsStatus('Brak dostępu do GPS', 'error');
+      showStatusFlashToast('Nie udało się pobrać GPS. Zezwól na lokalizację lub używaj mapy ręcznie.');
+    },
     { enableHighAccuracy: true, timeout: 10000 }
   );
 }
@@ -592,7 +622,7 @@ function setGpsStatus(text, type = 'normal') {
   const gpsDot = byId('gpsDot');
   if (hudGpsState) hudGpsState.textContent = text;
   if (gpsDot) {
-    gpsDot.className = 'status-dot' + (type === 'error' ? ' error' : type === 'ok' ? ' ok' : '');
+    gpsDot.className = 'status-dot' + (type === 'error' ? ' error' : type === 'ok' ? ' ok' : ' syncing');
   }
 }
 
@@ -600,20 +630,27 @@ function hasValidFirebaseConfig() {
   return Boolean(firebaseConfig && firebaseConfig.databaseURL && !firebaseConfig.databaseURL.includes('TWOJ_PROJEKT'));
 }
 
-// ================= INICJALIZACJA MAPY (Z OBSŁUGĄ RESIZEOBSERVER I AZYMUTITEMS) =================
+// ================= INICJALIZACJA MAPY =================
 function initMap() {
-  if (map) {
-    if (window.AzymutItems) window.AzymutItems.renderOnMap(map);
+  if (typeof L === 'undefined') {
+    showStatusFlashToast('Nie udało się załadować biblioteki mapy Leaflet.');
     return;
   }
-  if (typeof L === 'undefined') return;
+
+  if (map) {
+    if (window.AzymutItems) window.AzymutItems.renderOnMap(map);
+    map.invalidateSize({ pan: false });
+    return;
+  }
+
+  const mapContainer = byId('map');
+  if (!mapContainer) return;
 
   map = L.map('map', {
     zoomControl: false,
     attributionControl: false
   }).setView([50.0683, 19.9856], 15);
 
-  // Ciemna mapa taktyczna (z Kodu 2) lub satelita Esri jeśli wybrano
   L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
     maxZoom: 19
   }).addTo(map);
@@ -629,6 +666,10 @@ function initMap() {
   if (window.AzymutItems) {
     window.AzymutItems.renderOnMap(map);
   }
+
+  setTimeout(() => {
+    if (map) map.invalidateSize({ pan: false });
+  }, 150);
 
   cancelAwaitingHotspotMapClick();
 }
@@ -734,7 +775,7 @@ function awardPointsToPlayer(deltaPoints, zoneName = '') {
   }).catch(() => {});
 }
 
-// ================= TRYB KOTH (KING OF THE HILL) =================
+// ================= TRYB KOTH =================
 function startKothScoringLoop() {
   if (kothTickTimer) clearInterval(kothTickTimer);
   lastKothTickAt = Date.now();
@@ -780,7 +821,7 @@ function startKothScoringLoop() {
   }, 1000);
 }
 
-// ================= TRYB CTF (CAPTURE THE FLAG) =================
+// ================= TRYB CTF =================
 function getPlayersInsideHotspot(hs) {
   const list = [];
   if (!hs || Number.isNaN(hs.lat) || Number.isNaN(hs.lng)) return list;
@@ -1034,7 +1075,7 @@ function buildLeaderboardHtml(targetElId) {
 
   const entries = Object.values(latestScoresSnapshot || {}).filter(x => x && x.name);
   if (entries.length === 0) {
-    el.innerHTML = '<div style="font-size:0.78rem; color:#94a3b8;">Brak punktów w rankingu.</div>';
+    el.innerHTML = '<div style="font-size:0.84rem; color:#93a8b5;">Brak punktów w rankingu.</div>';
     return;
   }
 
@@ -1129,6 +1170,7 @@ function applyAnnouncementToPlayerUI(ann) {
     if (!playerEnteredAt || !sentAt || sentAt >= playerEnteredAt) {
       globalText.textContent = ann.text;
       globalPill.classList.remove('hidden');
+      globalPill.style.display = 'flex';
     }
   }
 }
@@ -1158,7 +1200,10 @@ window.dismissAnnouncementBanner = function() {
   const banner = byId('announcement-banner');
   if (banner) banner.style.display = 'none';
   const pill = byId('globalNoticePill');
-  if (pill) pill.classList.add('hidden');
+  if (pill) {
+    pill.classList.add('hidden');
+    pill.style.display = 'none';
+  }
 };
 
 window.sendAnnouncementToAll = function() {
@@ -1216,23 +1261,27 @@ onValue(ref(db, 'teams'), (snapshot) => {
 
 // ================= LOGOWANIE I SESJA GRACZA =================
 function activatePlayerSession(nameToUse) {
+  isAdmin = false;
   playerName = nameToUse;
   if (!playerEnteredAt) playerEnteredAt = Date.now();
   saveTeamSession();
+  setJoinError('');
 
   setElementVisible(byId('start-screen', 'joinScreen'), false);
   setElementVisible(byId('secret-admin-btn'), false);
-  setElementVisible(byId('player-hud', 'gameScreen'), true, 'block');
+  setElementVisible(byId('player-hud', 'gameScreen'), true, 'flex');
 
   const hudAvatar = byId('hud-team-avatar', 'hudPlayerAvatar');
-  if (hudAvatar) hudAvatar.src = teamAvatar;
+  if (hudAvatar && hudAvatar.tagName === 'IMG') hudAvatar.src = teamAvatar;
 
   refreshMyScoreBadge();
   applyAnnouncementToPlayerUI(currentAnnouncement);
   applyDockState(isDockCollapsed);
 
   initMap();
-  setTimeout(() => map && map.invalidateSize(), 120);
+  setTimeout(() => {
+    if (map) map.invalidateSize({ pan: false });
+  }, 150);
 
   updatePlayerHUD();
   startTrackingGPS();
@@ -1245,11 +1294,11 @@ function activatePlayerSession(nameToUse) {
 function enterGame() {
   const nameInput = byId('player-name-input', 'playerNickInput');
   const inputName = (nameInput ? nameInput.value : '').trim();
-  if (!inputName) return;
-
-  // Jeśli używamy nowego ekranu joinScreen bez osobnego przycisku zgody GPS, pozwalamy wejść i uruchamiamy GPS
-  const hasStartScreen = Boolean(byId('start-screen'));
-  if (hasStartScreen && !geoGranted) return;
+  if (!inputName) {
+    setJoinError('Wpisz swój pseudonim, aby wejść do gry.');
+    if (nameInput) nameInput.focus();
+    return;
+  }
 
   playerEnteredAt = Date.now();
   activatePlayerSession(inputName);
@@ -1290,7 +1339,7 @@ function refreshTeamMembershipUI() {
 
   refreshMyScoreBadge();
 
-  if (modalPlayerName) modalPlayerName.textContent = playerName;
+  if (modalPlayerName) modalPlayerName.textContent = playerName || 'Gracz';
   if (modalPlayerId) modalPlayerId.textContent = playerId;
   if (modalTeamName) modalTeamName.textContent = hasSquad ? label : 'Brak drużyny';
   if (hudTeamName) hudTeamName.textContent = hasSquad ? label : 'Brak drużyny';
@@ -1932,7 +1981,7 @@ function updatePlayerHUD() {
     const isNewCoords = distBox.id === 'hudCoords';
     distBox.innerText = (currentLat !== null && currentLng !== null)
       ? (isNewCoords ? `${currentLat.toFixed(4)}, ${currentLng.toFixed(4)}` : `GPS: ${currentLat.toFixed(4)}, ${currentLng.toFixed(4)}`)
-      : (isNewCoords ? '--' : 'GPS: --');
+      : (isNewCoords ? 'Brak sygnału GPS (mapa aktywna)' : 'GPS: --');
   }
 
   if (stageBadge) stageBadge.innerText = playerName || 'Gracz';
@@ -2047,7 +2096,7 @@ function activateAdminHUD() {
   if (adminLb) adminLb.style.display = 'flex';
   if (adminPart) adminPart.style.display = 'flex';
   if (!adminHud && adminModal) {
-    setElementVisible(byId('gameScreen'), true, 'block');
+    setElementVisible(byId('gameScreen'), true, 'flex');
     setElementVisible(adminModal, true, 'flex');
   }
 
@@ -2145,16 +2194,19 @@ window.toggleParticipantsPanelCollapse = function() {
 };
 
 window.logoutAdmin = function() {
+  isAdmin = false;
+  clearTeamSession();
   cancelAwaitingHotspotMapClick();
   location.reload();
 };
 
 function openAdminLogin() {
+  setAdminLoginError('');
   const input = byId('admin-pass-input');
   if (input) input.value = '';
   const loginModal = byId('admin-login-modal');
   if (loginModal) {
-    loginModal.style.display = 'flex';
+    setElementVisible(loginModal, true, 'flex');
     if (input) setTimeout(() => input.focus(), 50);
   } else {
     activateAdminHUD();
@@ -2165,8 +2217,12 @@ function verifyAdmin() {
   const input = byId('admin-pass-input');
   const pass = (input ? input.value : '').trim();
   if (pass === ADMIN_PASSWORD) {
+    setAdminLoginError('');
     closeModal('admin-login-modal');
-    activateAdminHUD();
+    switchPlayerToAdminMode();
+  } else {
+    setAdminLoginError('Nieprawidłowe hasło organizatora.');
+    if (input) input.focus();
   }
 }
 
@@ -3041,13 +3097,12 @@ window.enterGame = enterGame;
 window.openAdminLogin = openAdminLogin;
 window.verifyAdmin = verifyAdmin;
 
-// ================= INICJALIZACJA ZDARZEŃ DOM (POŁĄCZENIE OBU INTERFEJSÓW) =================
+// ================= INICJALIZACJA ZDARZEŃ DOM =================
 document.addEventListener('DOMContentLoaded', () => {
   renderAvatarPicker();
   updatePermissionsUI();
   updateHotspotControlsState();
 
-  // Przyciski ze starszego layoutu
   const enterBtn = byId('enter-game-btn');
   const adminBtn = byId('secret-admin-btn', 'adminToggleBtn');
   const verifyBtn = byId('verify-admin-btn');
@@ -3057,13 +3112,25 @@ document.addEventListener('DOMContentLoaded', () => {
   if (enterBtn) enterBtn.addEventListener('click', enterGame);
   if (adminBtn) adminBtn.addEventListener('click', openAdminLogin);
   if (verifyBtn) verifyBtn.addEventListener('click', verifyAdmin);
-  if (passInput) passInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') verifyAdmin(); });
+  if (passInput) {
+    passInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        verifyAdmin();
+      }
+    });
+  }
   if (nameInput) {
     nameInput.value = localStorage.getItem('azymut_player_name') || '';
-    nameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') enterGame(); });
+    nameInput.addEventListener('input', () => setJoinError(''));
+    nameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        enterGame();
+      }
+    });
   }
 
-  // Zdarzenia z nowego layoutu (Kod 2)
   const joinForm = byId('joinForm');
   if (joinForm) {
     joinForm.addEventListener('submit', (e) => {
@@ -3114,8 +3181,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const menuBtn = byId('menuBtn');
   if (menuBtn) {
     menuBtn.addEventListener('click', () => {
-      setElementVisible(byId('gameScreen'), false);
-      setElementVisible(byId('joinScreen'), true, 'flex');
+      cleanupPlayerSessionToLoginScreen();
     });
   }
 
@@ -3219,7 +3285,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Przywracanie zapisanej sesji
   try {
     const rawSession = localStorage.getItem(SESSION_STORAGE_KEY);
     if (rawSession) {
