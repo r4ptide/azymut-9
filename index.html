@@ -16,6 +16,15 @@
 <body>
   <!-- ================= EKRAN DOŁĄCZANIA DO GRY ================= -->
   <section id="joinScreen" class="join-screen">
+    <button
+      id="startAdminLoginBtn"
+      class="start-admin-btn"
+      type="button"
+      onclick="openAdminLogin()"
+    >
+      Panel organizatora
+    </button>
+
     <div class="join-bg" aria-hidden="true">
       <div class="topo-grid"></div>
       <div class="radar-sweep"></div>
@@ -62,6 +71,8 @@
 
         <label class="field-label" for="gameCodeInput">Kod sesji gry (opcjonalnie)</label>
         <input id="gameCodeInput" type="text" maxlength="12" placeholder="DOMYŚLNA" autocomplete="off" />
+
+        <div id="joinErrorMsg" class="form-error-msg hidden"></div>
 
         <button type="submit" class="btn-primary join-submit">
           <span>Wejdź do gry</span>
@@ -195,6 +206,22 @@
     </section>
   </main>
 
+  <!-- ================= MODAL: LOGOWANIE ORGANIZATORA ================= -->
+  <div id="admin-login-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>Logowanie organizatora</h2>
+        <button class="modal-close" data-close="admin-login-modal" type="button">&times;</button>
+      </div>
+      <div class="stack-form">
+        <label class="field-label" for="admin-pass-input">Hasło organizatora</label>
+        <input id="admin-pass-input" type="password" placeholder="Wpisz hasło..." autocomplete="off" />
+        <div id="adminLoginErrorMsg" class="form-error-msg hidden">Nieprawidłowe hasło organizatora.</div>
+        <button id="verify-admin-btn" type="button" class="btn-primary">Zaloguj do panelu</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ================= MODAL: PANEL KONTA I DRUŻYNY ================= -->
   <div id="accountModal" class="modal-backdrop hidden">
     <div class="modal-card">
@@ -256,7 +283,7 @@
         <h2>Ranking graczy</h2>
         <button class="modal-close" data-close="rankingModal" type="button">&times;</button>
       </div>
-      <ul id="rankingList" class="ranking-list"></ul>
+      <div id="rankingList" class="ranking-list"></div>
     </div>
   </div>
 
@@ -268,7 +295,6 @@
         <button class="modal-close" data-close="adminModal" type="button">&times;</button>
       </div>
 
-      <!-- Generator przedmiotów -->
       <div class="admin-section">
         <div class="admin-section-title">Generator przedmiotów na mapie</div>
         <label class="field-label" for="itemCatalogSelect">Wybierz przedmiot z listy</label>
@@ -284,7 +310,6 @@
 
       <div class="modal-divider"></div>
 
-      <!-- Nowy Hot Spot -->
       <form id="addSpotForm" class="stack-form">
         <div class="admin-section-title">Nowy Hot Spot na mapie</div>
         <label class="field-label" for="spotNameInput">Nazwa Hot Spotu</label>
@@ -313,6 +338,6 @@
     crossorigin=""
   ></script>
   <script src="items.js"></script>
-  <script src="app.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
