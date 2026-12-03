@@ -77,27 +77,16 @@
 
   <!-- ================= GŁÓWNY EKRAN GRY I MAPY ================= -->
   <main id="gameScreen" class="game-screen hidden">
-    <!-- PASEK GÓRNY GRACZA -->
+    <!-- PASEK GÓRNY GRACZA (bez wylogowania i panelu admina) -->
     <header id="playerTopBar" class="map-top-bar">
-      <button id="menuBtn" class="icon-circle-btn" type="button" title="Wyloguj do ekranu startowego" aria-label="Menu">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2">
-          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-          <polyline points="16 17 21 12 16 7" />
-          <line x1="21" y1="12" x2="9" y2="12" />
-        </svg>
-      </button>
+      <div style="width: 44px;"></div>
 
       <div id="globalNoticePill" class="notice-pill hidden">
         <span id="globalNoticeText">Brak nowych komunikatów</span>
         <button id="closeNoticeBtn" type="button" aria-label="Zamknij komunikat">&times;</button>
       </div>
 
-      <button id="adminToggleBtn" class="icon-circle-btn" type="button" title="Panel organizatora" aria-label="Panel organizatora">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-        </svg>
-      </button>
+      <div style="width: 44px;"></div>
     </header>
 
     <!-- KONTENER MAPY -->
@@ -129,9 +118,9 @@
       </div>
     </div>
 
-    <!-- ================= 4 STAŁE PRZESUWANE PANELE ORGANIZATORA ================= -->
-    <!-- PANEL 1: KREATOR HOT SPOTÓW I STEROWANIE GRĄ -->
-    <aside id="admin-hud" class="floating-admin-panel panel-pos-1" style="display:none;">
+    <!-- ================= PANELE ORGANIZATORA (UKŁAD OBOK SIEBIE, RESKALOWALNE) ================= -->
+    <!-- PANEL 1: KREATOR HOT SPOTÓW -->
+    <aside id="admin-hud" class="floating-admin-panel" style="display:none; top: 12px; left: 12px;">
       <div id="admin-drag-handle" class="floating-panel-header">
         <div class="floating-panel-title">
           <span>⋮⋮</span>
@@ -140,7 +129,6 @@
         </div>
         <div class="floating-panel-controls">
           <button id="admin-collapse-btn" type="button" class="panel-mini-btn" onclick="toggleAdminCollapse()" title="Zwiń/Rozwiń">▾</button>
-          <button type="button" class="panel-mini-btn danger" onclick="logoutAdmin()" title="Wyjdź z trybu organizatora">✕</button>
         </div>
       </div>
 
@@ -148,8 +136,8 @@
         <div id="admin-stats" class="admin-stats-bar">Tryb organizatora aktywny</div>
 
         <div class="admin-btn-grid">
-          <button type="button" class="btn-primary btn-sm" onclick="startPickingHotspotOnMap()">+ Dodaj Hot Spot na mapie</button>
-          <button type="button" class="btn-secondary btn-sm" onclick="openManageHotspotsModal()">Lista wszystkich punktów</button>
+          <button type="button" class="btn-primary btn-sm" onclick="startPickingHotspotOnMap()">+ Dodaj Hot Spot</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="toggleManageHotspotsSidebar()">Lista punktów</button>
         </div>
 
         <div class="admin-field-block">
@@ -161,30 +149,21 @@
           </select>
         </div>
 
+        <hr class="admin-divider" />
+
         <div class="admin-field-block">
           <label class="field-label" for="admin-announcement-input">Komunikat globalny dla graczy</label>
-          <div class="inline-row">
-            <input id="admin-announcement-input" type="text" placeholder="Treść komunikatu..." />
+          <textarea id="admin-announcement-input" class="admin-textarea" rows="3" placeholder="Treść komunikatu..."></textarea>
+          <div class="inline-row" style="margin-top:6px;">
             <button type="button" class="btn-primary btn-sm" onclick="sendAnnouncementToAll()">Wyślij</button>
             <button type="button" class="btn-secondary btn-sm" onclick="clearAnnouncement()">Wyczyść</button>
           </div>
-        </div>
-
-        <div class="admin-field-block">
-          <div class="bulk-delete-header">
-            <label class="checkbox-inline">
-              <input id="select-all-hs-checkbox" type="checkbox" onchange="toggleSelectAllHotspotsForDelete(this.checked)" />
-              <span>Zaznacz wszystkie (<span id="selected-hs-delete-count">0</span>)</span>
-            </label>
-            <button type="button" class="btn-danger btn-xs" onclick="deleteSelectedHotspotsFromCreator()">Usuń zaznaczone</button>
-          </div>
-          <div id="bulk-delete-hotspots-list" class="bulk-delete-list"></div>
         </div>
       </div>
     </aside>
 
     <!-- PANEL 2: RANKING ORGANIZATORA -->
-    <aside id="admin-leaderboard-panel" class="floating-admin-panel panel-pos-2" style="display:none;">
+    <aside id="admin-leaderboard-panel" class="floating-admin-panel" style="display:none; top: 12px; left: 344px;">
       <div id="leaderboard-drag-handle" class="floating-panel-header">
         <div class="floating-panel-title">
           <span>⋮⋮</span>
@@ -195,11 +174,11 @@
           <button id="leaderboard-collapse-btn" type="button" class="panel-mini-btn" onclick="toggleLeaderboardPanelCollapse()">▾</button>
         </div>
       </div>
-      <div id="admin-leaderboard-content" class="floating-panel-body ranking-scroll"></div>
+      <div id="admin-leaderboard-content" class="floating-panel-body ranking-scroll" style="max-height:450px;"></div>
     </aside>
 
-    <!-- PANEL 3: UCZESTNICY I DRUŻYNY -->
-    <aside id="admin-participants-panel" class="floating-admin-panel panel-pos-3" style="display:none;">
+    <!-- PANEL 3: UCZESTNICY I DRUŻYNY (SZERSZY I NIŻSZY) -->
+    <aside id="admin-participants-panel" class="floating-admin-panel" style="display:none; top: 12px; left: 636px; width: 380px;">
       <div id="participants-drag-handle" class="floating-panel-header">
         <div class="floating-panel-title">
           <span>⋮⋮</span>
@@ -212,11 +191,11 @@
           <button id="participants-collapse-btn" type="button" class="panel-mini-btn" onclick="toggleParticipantsPanelCollapse()">▾</button>
         </div>
       </div>
-      <div id="side-participants-list" class="floating-panel-body participants-scroll"></div>
+      <div id="side-participants-list" class="floating-panel-body participants-scroll" style="max-height:480px;"></div>
     </aside>
 
     <!-- PANEL 4: GENERATOR PRZEDMIOTÓW NA MAPIE -->
-    <aside id="admin-items-panel" class="floating-admin-panel panel-pos-4" style="display:none;">
+    <aside id="admin-items-panel" class="floating-admin-panel" style="display:none; top: 12px; left: 1028px;">
       <div id="items-drag-handle" class="floating-panel-header">
         <div class="floating-panel-title">
           <span>⋮⋮</span>
@@ -236,13 +215,35 @@
           <div id="itemPreviewDesc" class="item-preview-desc">kompas stworzony od boga dla człowieka</div>
         </div>
 
-        <button id="spawnItemBtn" type="button" class="btn-primary btn-sm">Zespawnuj na środku mapy</button>
-        <p class="hint-text" style="margin-top:6px;">Zespawnowany przedmiot możesz chwycić i przesunąć bezpośrednio na mapie.</p>
+        <button id="spawnItemBtn" type="button" class="btn-primary btn-sm">Zespawnuj przedmiot</button>
+        <p class="hint-text" style="margin-top:6px;">Po kliknięciu kliknij na mapie, aby zespawnować przedmiot.</p>
         <div id="spawned-items-list" class="bulk-delete-list" style="margin-top:6px;"></div>
       </div>
     </aside>
 
-    <!-- ================= ZWIJANY PANEL GRACZA POD MAPĄ ================= -->
+    <!-- ================= PANEL LISTY WSZYSTKICH PUNKTÓW (PRAWY BOK W TRYBIE ZARZĄDZANIA) ================= -->
+    <aside id="manage-hotspots-sidebar" class="floating-admin-panel hidden" style="display:none; top: 12px; right: 12px; width: 340px; z-index: 1100;">
+      <div class="floating-panel-header">
+        <div class="floating-panel-title">
+          <strong>Zarządzanie Hot Spotami</strong>
+        </div>
+        <div class="floating-panel-controls">
+          <button type="button" class="panel-mini-btn danger" onclick="toggleManageHotspotsSidebar()">✕</button>
+        </div>
+      </div>
+      <div class="floating-panel-body" style="max-height: 520px;">
+        <div class="bulk-delete-header" style="margin-bottom:8px;">
+          <label class="checkbox-inline">
+            <input id="select-all-hs-checkbox" type="checkbox" onchange="toggleSelectAllHotspotsForDelete(this.checked)" />
+            <span>Zaznacz wszystkie (<span id="selected-hs-delete-count">0</span>)</span>
+          </label>
+          <button type="button" class="btn-danger btn-xs" onclick="deleteSelectedHotspotsFromCreator()">Usuń zaznaczone</button>
+        </div>
+        <div id="hotspots-list-container"></div>
+      </div>
+    </aside>
+
+    <!-- ================= ZWIJANY PANEL GRACZA POD MAPĄ (90% PRZEŹROCZYSTOŚĆ) ================= -->
     <section id="playerDock" class="player-dock" aria-label="Panel gracza">
       <div class="dock-header">
         <button id="openAccountBtn" class="player-identity" type="button" title="Kliknij, aby zmienić zdjęcie profilowe lub drużynę">
@@ -251,6 +252,14 @@
           </div>
           <div class="identity-text">
             <div id="hudPlayerName" class="player-name">Adam</div>
+            <!-- Pasek życia 10/10 oraz ekwipunek -->
+            <div class="player-status-hud-row">
+              <div class="hud-health-wrap" title="Życie: 10/10">
+                <span class="hud-health-label">HP 10/10</span>
+                <div class="hud-health-bar"><div class="hud-health-fill" style="width: 100%;"></div></div>
+              </div>
+              <div class="hud-inventory-slot" title="Ekwipunek (puste miejsce)">🎒 [Puste]</div>
+            </div>
             <div id="hudTeamName" class="player-team">Brak drużyny • Zmień profil</div>
           </div>
         </button>
@@ -384,15 +393,15 @@
 
       <div class="account-box">
         <div class="account-row">
-          <span class="muted">ID gracza:</span>
-          <code id="modalPlayerId" class="id-chip">FZGSHB</code>
+          <span class="muted">ID gracza (8 cyfr):</span>
+          <code id="modalPlayerId" class="id-chip">12345678</code>
         </div>
         <div class="account-row">
-          <span class="muted">Status drużyny:</span>
+          <span class="muted">Nazwa drużyny:</span>
           <strong id="modalTeamName">Brak drużyny</strong>
         </div>
         <div class="account-row">
-          <span class="muted">Kod zaproszenia:</span>
+          <span class="muted">Kod do drużyny:</span>
           <code id="modalTeamCode" class="id-chip">—</code>
         </div>
       </div>
@@ -400,6 +409,10 @@
       <div class="modal-divider"></div>
 
       <div class="stack-form">
+        <div id="team-locked-notice" class="form-error-msg hidden" style="background: rgba(243, 181, 74, 0.15); border-color: var(--amber-border); color: var(--amber);">
+          Jesteś już w drużynie. Tworzenie lub dołączanie do innej drużyny jest zablokowane. Najpierw opuść obecną drużynę.
+        </div>
+
         <label class="field-label" for="create-team-name-input">Utwórz nową drużynę</label>
         <div class="inline-row">
           <input id="create-team-name-input" type="text" maxlength="24" placeholder="Nazwa drużyny..." />
@@ -456,17 +469,6 @@
     </div>
   </div>
 
-  <!-- ================= MODAL: LISTA WSZYSTKICH HOT SPOTÓW (ADMIN) ================= -->
-  <div id="manage-hotspots-modal" class="modal-backdrop hidden">
-    <div class="modal-card modal-card-scroll" style="max-width:520px;">
-      <div class="modal-header">
-        <h2>Zarządzanie Hot Spotami</h2>
-        <button class="modal-close" data-close="manage-hotspots-modal" type="button">&times;</button>
-      </div>
-      <div id="hotspots-list-container"></div>
-    </div>
-  </div>
-
   <!-- ================= MODAL: EDYCJA HOT SPOTU (ADMIN) ================= -->
   <div id="edit-hotspot-modal" class="modal-backdrop hidden">
     <div class="modal-card modal-card-scroll" style="max-width:480px;">
@@ -520,11 +522,15 @@
 
         <div class="modal-divider"></div>
 
-        <label class="checkbox-inline">
-          <input id="hs-koth-enabled" type="checkbox" onchange="toggleKothOptionsUI()" />
-          <span>Tryb KOTH (punkty za przebywanie w strefie)</span>
-        </label>
-        <div id="hs-koth-settings" style="display:none; padding-left:12px;">
+        <!-- TRYB PUNKTU (LISTA WYSUWANA ZAMIAST CHECKBOXÓW) -->
+        <label class="field-label" for="hs-mode-select">Tryb punktu</label>
+        <select id="hs-mode-select" class="select-input" onchange="toggleHotspotModeUI()">
+          <option value="standard">Standardowy (zwykły hotspot)</option>
+          <option value="koth">KOTH (punkty za przebywanie)</option>
+          <option value="ctf">CTF (przejmowanie punktu)</option>
+        </select>
+
+        <div id="hs-koth-settings" style="display:none; padding-left:12px; margin-top:6px;">
           <div class="inline-row">
             <div style="flex:1;">
               <label class="field-label" for="hs-koth-pps">Pkt / sekundę</label>
@@ -537,13 +543,18 @@
           </div>
         </div>
 
-        <label class="checkbox-inline">
-          <input id="hs-ctf-enabled" type="checkbox" onchange="toggleCtfOptionsUI()" />
-          <span>Tryb CTF (przejmowanie punktu przez 5 s)</span>
-        </label>
-        <div id="hs-ctf-settings" style="display:none; padding-left:12px;">
+        <div id="hs-ctf-settings" style="display:none; padding-left:12px; margin-top:6px;">
           <label class="field-label" for="hs-ctf-points">Punkty za przejęcie</label>
           <input id="hs-ctf-points" type="number" min="0" value="50" />
+          
+          <label class="field-label" for="hs-ctf-interval" style="margin-top:6px;">Przyznawanie punktów cyklicznie</label>
+          <select id="hs-ctf-interval" class="select-input select-sm">
+            <option value="sec">Co 1 sekundę</option>
+            <option value="10sec">Co 10 sekund</option>
+            <option value="min">Co 1 minutę</option>
+            <option value="5min">Co 5 minut</option>
+          </select>
+
           <div class="inline-row" style="margin-top:6px; align-items:center; justify-content:space-between;">
             <span class="hint-text">Obecny właściciel: <strong id="hs-ctf-owner-status">Neutralny</strong></span>
             <button type="button" class="btn-secondary btn-xs" onclick="resetCtfOwnerInEditor()">Resetuj właściciela</button>
@@ -554,7 +565,10 @@
         <input id="hs-lat" type="hidden" />
         <input id="hs-lng" type="hidden" />
 
-        <button type="button" class="btn-primary" onclick="saveEditedHotspot()">Zapisz zmiany Hot Spotu</button>
+        <div class="inline-row" style="margin-top: 10px;">
+          <button type="button" class="btn-primary" style="flex: 2;" onclick="saveEditedHotspot()">Zapisz zmiany Hot Spotu</button>
+          <button type="button" class="btn-danger" style="flex: 1;" onclick="deleteCurrentHotspotFromEditor()">Usuń hotspot</button>
+        </div>
       </div>
     </div>
   </div>
