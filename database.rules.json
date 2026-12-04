@@ -8,6 +8,13 @@
         ".validate": "newData.hasChildren(['name', 'lat', 'lng', 'radius']) && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 120 && newData.child('lat').isNumber() && newData.child('lat').val() >= -90 && newData.child('lat').val() <= 90 && newData.child('lng').isNumber() && newData.child('lng').val() >= -180 && newData.child('lng').val() <= 180 && newData.child('radius').isNumber() && newData.child('radius').val() >= 5 && newData.child('radius').val() <= 10000"
       }
     },
+    "items": {
+      ".read": true,
+      ".write": true,
+      "$itemId": {
+        ".validate": "newData.hasChildren(['catalogId', 'name', 'lat', 'lng']) && newData.child('name').isString() && newData.child('lat').isNumber() && newData.child('lng').isNumber()"
+      }
+    },
     "teams": {
       ".read": true,
       ".write": true,
