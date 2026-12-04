@@ -233,15 +233,15 @@
         <div class="floating-panel-title">
           <strong>Lista wszystkich punktów (<span id="sidebar-hs-total">0</span>)</strong>
         </div>
-        <button type="button" class="btn-secondary btn-sm" style="width:auto; padding:8px 14px;" onclick="toggleManageHotspotsSidebar()">← Powrót do paneli</button>
+        <button type="button" class="btn-secondary btn-lg" style="width:auto;" onclick="toggleManageHotspotsSidebar()">← Powrót do paneli</button>
       </div>
       <div class="fixed-sidebar-body">
         <div class="bulk-delete-header" style="margin-bottom:12px;">
-          <label class="checkbox-inline" style="font-size:14px;">
+          <label class="checkbox-inline" style="font-size:15px;">
             <input id="select-all-hs-checkbox" type="checkbox" onchange="toggleSelectAllHotspotsForDelete(this.checked)" />
             <span>Zaznacz wszystkie (<span id="selected-hs-delete-count">0</span>)</span>
           </label>
-          <button type="button" class="btn-danger btn-sm" style="width:auto; padding:8px 14px;" onclick="deleteSelectedHotspotsFromCreator()">Usuń zaznaczone</button>
+          <button type="button" class="btn-danger btn-lg" style="width:auto;" onclick="deleteSelectedHotspotsFromCreator()">Usuń zaznaczone</button>
         </div>
         <div id="hotspots-list-container" class="sidebar-hs-list"></div>
       </div>
@@ -467,14 +467,14 @@
   </div>
 
   <!-- ================= STAŁY PANEL BOCZNY: EDYCJA HOT SPOTU (ADMIN) ================= -->
-  <aside id="edit-hotspot-modal" class="fixed-right-sidebar hidden" style="display:none;">
+  <aside id="edit-hotspot-modal" class="fixed-right-sidebar editor-right-list hidden" style="display:none;">
     <div class="fixed-sidebar-header">
-      <h2 id="edit-hs-title" style="margin:0; font-size:20px;">Edycja Hot Spotu</h2>
-      <button type="button" class="btn-secondary btn-md" style="width:auto;" onclick="closeHotspotEditorSidebar()">✕ Zamknij</button>
+      <h2 id="edit-hs-title" style="margin:0; font-size:22px;">Edycja Hot Spotu</h2>
+      <button type="button" class="btn-secondary btn-xl" onclick="closeHotspotEditorSidebar()">✕ Zamknij</button>
     </div>
 
     <div class="fixed-sidebar-body stack-form">
-      <div id="edit-hs-coords" class="hint-text" style="font-size:13px;"></div>
+      <div id="edit-hs-coords" class="hint-text" style="font-size:14px;"></div>
 
       <label class="field-label" for="hs-name">Nazwa punktu (wyświetlana na środku koła)</label>
       <input id="hs-name" type="text" placeholder="np. Baza Alfa" />
@@ -482,7 +482,7 @@
       <div class="inline-row">
         <div style="flex:1;">
           <label class="field-label" for="hs-color">Kolor strefy</label>
-          <input id="hs-color" type="color" value="#10b981" onchange="previewHotspotStyle()" style="width:100%; height:48px; border-radius:12px; border:1px solid var(--border-subtle); background:var(--bg-deep);" />
+          <input id="hs-color" type="color" value="#10b981" onchange="previewHotspotStyle()" style="width:100%; height:52px; border-radius:12px; border:1px solid var(--border-subtle); background:var(--bg-deep);" />
         </div>
         <div style="flex:1;">
           <label class="field-label" for="hs-visibility">Widoczność strefy</label>
@@ -496,13 +496,13 @@
       <label class="field-label" for="hs-radius">Promień strefy: <strong id="hs-radius-label">30 m</strong></label>
       <div class="inline-row" style="align-items:center;">
         <input id="hs-radius" type="range" min="5" max="500" value="30" oninput="syncRadiusFromSlider()" />
-        <input id="hs-radius-input" type="number" min="5" max="2000" value="30" oninput="syncRadiusFromInput()" style="width:94px;" />
+        <input id="hs-radius-input" type="number" min="5" max="2000" value="30" oninput="syncRadiusFromInput()" style="width:108px;" />
       </div>
 
       <label class="field-label" for="hs-code">Tajny kod punktu</label>
       <div class="inline-row">
         <input id="hs-code" type="text" placeholder="Kod..." />
-        <button type="button" class="btn-secondary btn-md" style="width:auto; margin:0;" onclick="generatePasswordForHotspot()">Losuj kod</button>
+        <button type="button" class="btn-secondary btn-xl" style="margin-top:0; white-space:nowrap;" onclick="generatePasswordForHotspot()">🎲 Losuj kod</button>
       </div>
 
       <label class="field-label" for="hs-description">Opis / zagadka po wejściu</label>
@@ -513,7 +513,7 @@
       <input id="hs-media-file" type="file" accept="image/*,video/*" onchange="handleHotspotMediaFile(event)" />
       <div id="hs-media-preview-wrap" style="display:none;">
         <div id="hs-media-preview-container"></div>
-        <button type="button" class="btn-danger btn-md" style="margin-top:8px;" onclick="clearHotspotMedia()">Usuń załącznik</button>
+        <button type="button" class="btn-danger btn-xl" style="margin-top:10px; width:100%;" onclick="clearHotspotMedia()">🗑 Usuń załącznik</button>
       </div>
 
       <div class="modal-divider"></div>
@@ -542,7 +542,7 @@
       <div id="hs-ctf-settings" style="display:none; padding-left:12px; margin-top:8px;">
         <label class="field-label" for="hs-ctf-points">Punkty za przejęcie</label>
         <input id="hs-ctf-points" type="number" min="0" value="50" />
-        
+
         <label class="field-label" for="hs-ctf-interval" style="margin-top:8px;">Przyznawanie punktów cyklicznie</label>
         <select id="hs-ctf-interval" class="select-input">
           <option value="sec">Co 1 sekundę</option>
@@ -551,9 +551,9 @@
           <option value="5min">Co 5 minut</option>
         </select>
 
-        <div class="inline-row" style="margin-top:10px; align-items:center; justify-content:space-between;">
-          <span class="hint-text" style="font-size:13px;">Obecny właściciel: <strong id="hs-ctf-owner-status">Neutralny</strong></span>
-          <button type="button" class="btn-secondary btn-md" style="width:auto;" onclick="resetCtfOwnerInEditor()">Resetuj właściciela</button>
+        <div class="inline-row" style="margin-top:12px; align-items:center; justify-content:space-between; gap:12px;">
+          <span class="hint-text" style="font-size:14px;">Obecny właściciel: <strong id="hs-ctf-owner-status">Neutralny</strong></span>
+          <button type="button" class="btn-secondary btn-xl" style="margin-top:0;" onclick="resetCtfOwnerInEditor()">↺ Resetuj właściciela</button>
         </div>
       </div>
 
@@ -562,8 +562,8 @@
       <input id="hs-lng" type="hidden" />
 
       <div class="editor-bottom-actions">
-        <button type="button" class="btn-primary btn-lg" onclick="saveEditedHotspot()">💾 Zapisz zmiany Hot Spotu</button>
-        <button type="button" class="btn-danger btn-lg" onclick="deleteCurrentHotspotFromEditor()">🗑 Usuń hotspot</button>
+        <button type="button" class="btn-primary btn-xl" style="flex:1;" onclick="saveEditedHotspot()">💾 Zapisz zmiany Hot Spotu</button>
+        <button type="button" class="btn-danger btn-xl" onclick="deleteCurrentHotspotFromEditor()">🗑 Usuń hotspot</button>
       </div>
     </div>
   </aside>
@@ -574,6 +574,5 @@
     crossorigin=""
   ></script>
   <script type="module" src="items.js"></script>
-  <script type="module" src="app.js"></script>
 </body>
 </html>
